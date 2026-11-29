@@ -1970,6 +1970,47 @@
       animation: scaleIn .3s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
+    /* ---- SEÇÕES RECOLHÍVEIS: Treinos prescritos / Sessões realizadas ----
+       Ficha do aluno e (se HIST_SECTIONS_IN_MY_HISTORY) Meu Histórico. Para experimentar
+       outras cores, troque só estas variáveis; títulos e ícones ficam em HIST_SEC_CONFIG (JS). */
+    :root {
+      --hist-sec-prescribed-color: var(--accent);
+      --hist-sec-prescribed-bg:    var(--bg-surface-subtle);
+      --hist-sec-sessions-color:   var(--success);
+      --hist-sec-sessions-bg:      var(--bg-surface-subtle);
+    }
+    .hist-sec { --hist-sec-color: var(--accent); --hist-sec-bg: transparent; }
+    .hist-sec--prescribed { --hist-sec-color: var(--hist-sec-prescribed-color); --hist-sec-bg: var(--hist-sec-prescribed-bg); }
+    .hist-sec--sessions   { --hist-sec-color: var(--hist-sec-sessions-color);   --hist-sec-bg: var(--hist-sec-sessions-bg); }
+    .hist-sec-head {
+      display: flex; align-items: center; flex-wrap: wrap; gap: .5rem;
+      background: var(--hist-sec-bg);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--hist-sec-color);
+      border-radius: 10px;
+      padding: .4rem .5rem .4rem .25rem;
+    }
+    .hist-sec-toggle {
+      flex: 1 1 auto; min-width: 0; min-height: 40px;
+      display: flex; align-items: center; gap: .6rem;
+      background: none; border: none; cursor: pointer; text-align: left;
+      padding: .25rem .5rem; border-radius: 8px;
+      color: var(--text-primary); font: inherit;
+    }
+    .hist-sec-toggle:focus-visible { outline: 2px solid var(--hist-sec-color); outline-offset: 2px; }
+    .hist-sec-icon { display: inline-flex; color: var(--hist-sec-color); }
+    .hist-sec-icon .ico { width: 18px; height: 18px; }
+    .hist-sec-title {
+      font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--hist-sec-color);
+    }
+    .hist-sec-chev { display: inline-flex; margin-left: auto; color: var(--text-muted); transition: transform .2s; }
+    .hist-sec-toggle[aria-expanded="true"] .hist-sec-chev { transform: rotate(90deg); }
+    .hist-sec-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .hist-sec-body { padding-top: .875rem; }
+    .hist-sec-body[hidden] { display: none; }
+    .card > .hist-sec-head { margin-bottom: 0; }
+
     /* ---- BULK SELECT BAR ---- */
     .bulk-select-bar {
       display: flex;
@@ -3573,6 +3614,16 @@ let editingWorkoutId = null
 // rascunho nem para o banco. Vale até o editor abrir de novo (setupWorkoutForm/editWorkout)
 // ou o logout (resetAppState).
 let _wfAllCollapsed = false
+// Seções "Treinos prescritos" e "Sessões realizadas": recolhidas por padrão. Só visual —
+// guarda em memória quais o usuário abriu (chave seção:aluno), nunca vai para localStorage
+// nem banco; resetAppState limpa no logout.
+const _histSecOpen = new Set()
+// Meu Histórico do aluno com as mesmas seções: aguarda confirmação do Luan. true liga.
+const HIST_SECTIONS_IN_MY_HISTORY = false
+const HIST_SEC_CONFIG = {
+  prescribed: { title: 'Treinos prescritos', icon: 'clipboard-list' },
+  sessions:   { title: 'Sessões realizadas', icon: 'circle-check' },
+}
 let _wfEditingCreatedBy = null   // workout.created_by do treino sendo editado — usado para revalidar acesso ao restaurar um rascunho
 let _wfSaveDebounceTimer = null
 const WF_STATE_KEY = 'personalpro-wf-state'   // localStorage: rascunho do formulário de criação/edição de treino
@@ -3823,6 +3874,7 @@ function resetAppState() {
   if (exReviewModal) exReviewModal.style.display = 'none'
   _tplClosedFolders.clear()
   _wfAllCollapsed = false
+  _histSecOpen.clear()
   const tplList = document.getElementById('tpl-exercise-list')
   if (tplList) tplList.innerHTML = ''
   for (const k in compCharts) { try { compCharts[k].destroy() } catch {} }
@@ -3959,6 +4011,9 @@ async function handleDeepLink() {
       const uid = id.replace(/-/g, '')
       const row = document.querySelector(`tr.history-main-row[data-uid="${uid}"]`)
       if (row) {
+        // Meu Histórico com seções recolhíveis: abre "Treinos prescritos" antes de rolar (só visual).
+        const secBtn = row.closest('.hist-sec')?.querySelector('.hist-sec-toggle')
+        if (secBtn) histSecSetOpen(secBtn, true)
         row.scrollIntoView({ behavior: 'smooth', block: 'center' })
         toggleWorkoutDetail(uid)
       }
@@ -5181,8 +5236,9 @@ async function renderHistory(studentId, gen = 0) {
         </div>`
       }
     }
-    body.innerHTML = personalCardHTML + bannerHTML + historyHTML(workouts, profile.name, 'evo-chart', routinesCardsHTML, routineNameById)
-      + (isStudentView ? studentExecSectionHTML(studentId, execRes, reviewsRes) : '')
+    const histSections = isStudentView && HIST_SECTIONS_IN_MY_HISTORY
+    body.innerHTML = personalCardHTML + bannerHTML + historyHTML(workouts, profile.name, 'evo-chart', routinesCardsHTML, routineNameById, histSections ? studentId : null)
+      + (isStudentView ? studentExecSectionHTML(studentId, execRes, reviewsRes, histSections) : '')
     if (workouts.length) initChart('evo-chart', [...workouts].reverse())
     bindWorkoutRowClicks(body)
   } catch (err) {
@@ -5194,9 +5250,43 @@ async function renderHistory(studentId, gen = 0) {
   }
 }
 
+// Seção recolhível (ficha do aluno e, com HIST_SECTIONS_IN_MY_HISTORY, Meu Histórico). O botão do
+// cabeçalho só alterna aria-expanded/hidden; actionsHTML fica fora dele e sempre visível
+// (Registrar ao vivo / retroativo). Nada aqui lê ou grava dados.
+function histSectionHTML(kind, scope, studentId, bodyHTML, { actionsHTML = '', style = '' } = {}) {
+  const cfg    = HIST_SEC_CONFIG[kind]
+  const key    = `${scope}-${kind}:${studentId}`
+  const open   = _histSecOpen.has(key)
+  const bodyId = `hist-sec-${scope}-${kind}`
+  return `<div class="hist-sec hist-sec--${kind}"${style ? ` style="${style}"` : ''}>
+      <div class="hist-sec-head">
+        <button type="button" class="hist-sec-toggle" aria-expanded="${open}" aria-controls="${bodyId}" data-sec-key="${escHtml(key)}" onclick="histSecToggle(this)">
+          <span class="hist-sec-icon">${icon(cfg.icon)}</span>
+          <span class="hist-sec-title">${escHtml(cfg.title)}</span>
+          <span class="hist-sec-chev">${icon('chevron-right')}</span>
+        </button>
+        ${actionsHTML ? `<div class="hist-sec-actions">${actionsHTML}</div>` : ''}
+      </div>
+      <div class="hist-sec-body" id="${bodyId}"${open ? '' : ' hidden'}>${bodyHTML}</div>
+    </div>`
+}
+
+function histSecSetOpen(btn, open) {
+  const body = document.getElementById(btn.getAttribute('aria-controls'))
+  btn.setAttribute('aria-expanded', String(open))
+  if (body) body.hidden = !open
+  if (open) _histSecOpen.add(btn.dataset.secKey)
+  else      _histSecOpen.delete(btn.dataset.secKey)
+}
+
+function histSecToggle(btn) {
+  histSecSetOpen(btn, btn.getAttribute('aria-expanded') !== 'true')
+}
+
 // B30: seção "Execuções realizadas" do Meu Histórico (aluno). Mesmo agrupamento e HTML da ficha
 // do personal (inclusive a observação do personal, que é pública), sem "Apagar execução".
-function studentExecSectionHTML(studentId, execRes, reviewsRes) {
+// sectioned (HIST_SECTIONS_IN_MY_HISTORY): vira a seção recolhível "Sessões realizadas".
+function studentExecSectionHTML(studentId, execRes, reviewsRes, sectioned = false) {
   let inner
   if (!execRes || execRes.error) {
     inner = `<div class="empty-state" style="padding:1.5rem 1rem"><div class="empty-icon" style="font-size:1.8rem;margin-bottom:.5rem">${icon('triangle-alert')}</div><p>Não foi possível carregar as execuções agora.</p></div>`
@@ -5207,13 +5297,20 @@ function studentExecSectionHTML(studentId, execRes, reviewsRes) {
     }
     inner = execGroupsSectionHTML(buildExecGroups(execRes.data || []), { studentId, reviewsBySession })
   }
+  if (sectioned) {
+    return `<div id="hist-exec-section" style="margin-top:1rem">
+      ${histSectionHTML('sessions', 'hist', studentId, inner)}
+    </div>`
+  }
   return `<div id="hist-exec-section" style="margin-top:1.75rem;padding-top:1.5rem;border-top:1px solid var(--border-subtle)">
       <div class="section-label" style="margin-bottom:.875rem">Execuções realizadas — previsto × executado</div>
       ${inner}
     </div>`
 }
 
-function historyHTML(ws, name, canvasId = 'evo-chart', routinesCardsHTML = '', routineNameById = {}) {
+// sectionsFor: id do aluno quando o card da tabela vira a seção recolhível "Treinos prescritos"
+// (Meu Histórico com HIST_SECTIONS_IN_MY_HISTORY); null mantém o card "Histórico de Treinos".
+function historyHTML(ws, name, canvasId = 'evo-chart', routinesCardsHTML = '', routineNameById = {}, sectionsFor = null) {
   if (!ws.length) return `<div class="empty-state">
     <div class="empty-icon">${icon('dumbbell')}</div>
     <p>Nenhum treino registrado ainda para ${escHtml(name)}.<br>
@@ -5358,6 +5455,7 @@ function historyHTML(ws, name, canvasId = 'evo-chart', routinesCardsHTML = '', r
       </tr>`
   }).join('')
 
+  const historyTableInner = historyTableInnerHTML(rows)
   return `
     <div class="section-label reveal">Histórico de Treinos — ${escHtml(name)}</div>
     <div class="stats-grid reveal-stagger">
@@ -5399,8 +5497,15 @@ function historyHTML(ws, name, canvasId = 'evo-chart', routinesCardsHTML = '', r
 
     ${standAlone.length > 0
       ? `<div class="card reveal history-table-card" style="margin-top:1.5rem">
-          <div class="card-header"><div class="card-title">${icon('clipboard-list')} Histórico de Treinos</div></div>
-          <p style="font-size:.78rem;color:var(--text-muted);margin-bottom:1rem">Clique em um treino para ver os exercícios.</p>
+          ${sectionsFor ? histSectionHTML('prescribed', 'hist', sectionsFor, historyTableInner) : `<div class="card-header"><div class="card-title">${icon('clipboard-list')} Histórico de Treinos</div></div>
+          ${historyTableInner}`}
+        </div>`
+      : ''}`
+}
+
+// Conteúdo do card "Histórico de Treinos" / "Treinos prescritos" (mesmo HTML de antes).
+function historyTableInnerHTML(rows) {
+  return `<p style="font-size:.78rem;color:var(--text-muted);margin-bottom:1rem">Clique em um treino para ver os exercícios.</p>
           ${profile.role === 'personal' ? `<div id="bulk-select-bar" class="bulk-select-bar" style="display:none">
             <label class="bulk-select-all-label">
               <input type="checkbox" id="bulk-select-all-cb" onchange="toggleBulkSelectAll(this.checked)">
@@ -5419,9 +5524,7 @@ function historyHTML(ws, name, canvasId = 'evo-chart', routinesCardsHTML = '', r
               </tr></thead>
               <tbody>${rows}</tbody>
             </table>
-          </div>
-        </div>`
-      : ''}`
+          </div>`
 }
 
 function bindWorkoutRowClicks(container) {
@@ -6195,16 +6298,11 @@ async function renderStudentSheet(studentId, studentName, gen) {
       ${routinesSectionHTML}
       ${profile.role === 'personal' ? `<div id="sheet-assessments" data-student-id="${safeIdH}"></div><div id="sheet-evolution" data-student-id="${safeIdH}"></div>` : ''}
       <div style="margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border-subtle)">
-      <div class="section-label" style="margin-bottom:.75rem">Histórico de Treinos</div>
-      ${historyTableHTML}
-      <div style="margin-top:1.75rem;padding-top:1.5rem;border-top:1px solid var(--border-subtle)">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.875rem;flex-wrap:wrap;gap:.5rem">
-          <div class="section-label" style="margin-bottom:0">Execuções Realizadas</div>
-          <button class="btn btn-primary btn-sm" onclick="openLiveExecutionPicker('${safeIdH}',studentNameOf('${safeIdH}'))" ${_liveTimerInterval ? 'disabled' : ''}>${_liveTimerInterval ? icon('timer') + ' Registro ao vivo em andamento…' : icon('play') + ' Registrar ao vivo'}</button>
-          <button class="btn btn-outline btn-sm" onclick="openManualExecutionModal('${safeIdH}',studentNameOf('${safeIdH}'))">${icon('plus')} Registrar retroativo</button>
-        </div>
-        ${execSectionHTML}
-      </div>
+      ${histSectionHTML('prescribed', 'sheet', studentId, historyTableHTML)}
+      ${histSectionHTML('sessions', 'sheet', studentId, execSectionHTML, {
+        style: 'margin-top:1rem',
+        actionsHTML: `<button class="btn btn-primary btn-sm" onclick="openLiveExecutionPicker('${safeIdH}',studentNameOf('${safeIdH}'))" ${_liveTimerInterval ? 'disabled' : ''}>${_liveTimerInterval ? icon('timer') + ' Registro ao vivo em andamento…' : icon('play') + ' Registrar ao vivo'}</button>
+          <button class="btn btn-outline btn-sm" onclick="openManualExecutionModal('${safeIdH}',studentNameOf('${safeIdH}'))">${icon('plus')} Registrar retroativo</button>` })}
       </div>`
     bindWorkoutRowClicks(body)
     setupSheetCalc(studentId)
