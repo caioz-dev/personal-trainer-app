@@ -1531,6 +1531,41 @@
 
     .reveal-stagger.is-visible .stagger-item { opacity: 1; transform: translateY(0); }
 
+    /* ---- IMPORTAR TREINO (texto/PDF) ---- */
+    .wi-card { max-width: 760px; }
+    .wi-card textarea { width: 100%; min-height: 12rem; resize: vertical; font-family: inherit; font-size: .85rem; line-height: 1.45; }
+    .wi-pdf-row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-top: .75rem; }
+    .wi-pdf-row input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .wi-pdf-row label:focus-within { outline: 2px solid var(--primary, #3b82f6); outline-offset: 2px; }
+    #wi-pdf-status { font-size: .78rem; color: var(--text-muted); }
+    .wi-summary { font-size: .85rem; font-weight: 700; color: var(--text-primary); margin-bottom: .5rem; }
+    .wi-note { font-size: .78rem; color: var(--text-muted); margin-bottom: .75rem; }
+    .wi-wk { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: .75rem; margin-bottom: .875rem; }
+    .wi-wk-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .625rem; }
+    .wi-wk-head input { flex: 1 1 12rem; min-width: 0; font-weight: 700; }
+    .wi-wk-order { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+    .wi-ex { border-top: 1px solid var(--neutral-a06); padding: .625rem 0; }
+    .wi-ex-top { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .wi-ex-top .wi-ex-name { flex: 1 1 12rem; min-width: 0; font-weight: 600; }
+    .wi-badge { font-size: .68rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px; white-space: nowrap; border: 1px solid var(--border-subtle); color: var(--text-muted); }
+    .wi-badge--catalogo { color: var(--success, #16a34a); border-color: currentColor; }
+    .wi-badge--aproximado, .wi-badge--novo { color: var(--warning, #d97706); border-color: currentColor; }
+    .wi-ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .5rem; margin-top: .5rem; }
+    .wi-f { display: flex; flex-direction: column; gap: .2rem; font-size: .7rem; color: var(--text-muted); }
+    .wi-f input { padding: .35rem .5rem; font-size: .85rem; }
+    .wi-ex-desc, .wi-ex-src { font-size: .74rem; color: var(--text-muted); margin-top: .35rem; overflow-wrap: anywhere; }
+    .wi-warn { list-style: none; margin: .35rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .2rem; }
+    .wi-warn li { font-size: .74rem; color: var(--warning, #d97706); display: flex; gap: .35rem; align-items: flex-start; }
+    .wi-warn--global { margin-bottom: .75rem; }
+    .wi-warn--global li { color: var(--text-secondary); }
+    .wi-ignored { border: 1px dashed var(--border-subtle); border-radius: var(--radius-md); padding: .75rem; }
+    .wi-ign-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .78rem; padding: .3rem 0; overflow-wrap: anywhere; }
+    .wi-ign-row em { color: var(--text-muted); }
+    .wi-empty { font-size: .8rem; color: var(--text-muted); padding: .5rem 0; }
+    .wi-queue-note { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .8rem; color: var(--text-secondary);
+      background: var(--neutral-a06); border-radius: var(--radius-md); padding: .5rem .75rem; margin-bottom: .75rem; }
+    .wi-queue-note span { flex: 1 1 14rem; }
+
     /* ---- RESPONSIVE ---- */
     .hamburger { display: none; flex-direction: column; gap: 5px; background: none; border: none; cursor: pointer; padding: .2rem; }
     .hamburger span { display: block; width: 22px; height: 2px; background: var(--text-secondary); border-radius: 2px; }
@@ -1548,6 +1583,8 @@
       #history-body > .stats-grid { order: 3; }
       #history-body > .chart-only-block,
       #history-body > .history-table-card { order: 4; }
+      /* B32: "Execuções realizadas" / "Sessões realizadas" depois da tabela, não no topo. */
+      #history-body > #hist-exec-section { order: 5; }
     }
 
     @media (max-width: 768px) {
@@ -2920,10 +2957,12 @@
                   <button type="button" id="reorder-ex-btn" class="btn btn-outline btn-sm" onclick="openReorderModal()" style="display:none"><span data-icon="arrow-up-down"></span> Reordenar</button>
                   <button type="button" id="replicate-ex-btn" class="btn btn-outline btn-sm" onclick="openReplicateModal()" style="display:none"><span data-icon="copy-check"></span> Replicar configuração</button>
                   <button type="button" id="use-tpl-btn" class="btn btn-outline btn-sm" onclick="openUseTemplateModal()" style="display:none"><span data-icon="clipboard-list"></span> Usar modelo</button>
+                  <button type="button" id="import-wk-btn" class="btn btn-outline btn-sm" onclick="openWorkoutImportModal()" style="display:none"><span data-icon="notebook-pen"></span> Importar texto/PDF</button>
                   <button type="button" class="btn btn-outline btn-sm add-ex-main" onclick="addExercise()">+ Adicionar exercício</button>
                 </div>
               </div>
 
+              <div id="wi-queue-note" class="wi-queue-note" style="display:none" aria-live="polite"></div>
               <div id="exercise-list" class="exercise-list"></div>
               <datalist id="wf-exercise-catalog"></datalist>
 
@@ -3400,6 +3439,35 @@
   </div>
 </div>
 
+<!-- Modal: importar treino de texto/PDF (só preenche o formulário; nada é gravado aqui) -->
+<div id="wi-modal" class="routine-modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="wi-title">
+  <div class="routine-modal-card wi-card">
+    <div id="wi-step-input">
+      <div id="wi-title" style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em;margin-bottom:.35rem">Importar treino de texto ou PDF</div>
+      <div style="font-size:.8rem;color:var(--text-muted);margin-bottom:1rem">Uma linha por exercício; "Treino A", "Treino B" separam treinos. Você revisa antes, e nada é salvo até você salvar o treino.</div>
+      <textarea id="wi-text" class="form-control" maxlength="20000" aria-label="Texto do treino" placeholder="Treino A – Peito e tríceps&#10;Supino reto 3 séries de 10, 20 kg, descanso 70 segundos, cadência 2020&#10;Crucifixo 3x12 60s drop-set&#10;&#10;Treino B – Costas&#10;Puxada frontal 4x10 1min30"></textarea>
+      <div class="wi-pdf-row">
+        <label class="btn btn-outline btn-sm" style="cursor:pointer"><span data-icon="folder-input"></span> Enviar PDF
+          <input type="file" id="wi-pdf" accept="application/pdf,.pdf" onchange="wiOnPdfChosen(this)"></label>
+        <span id="wi-pdf-status" aria-live="polite"></span>
+      </div>
+      <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.25rem;flex-wrap:wrap">
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeWorkoutImportModal()">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="wiReadText()">Ler texto</button>
+      </div>
+    </div>
+    <div id="wi-step-review" style="display:none">
+      <div style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em;margin-bottom:.75rem">Revisar importação</div>
+      <div id="wi-review-body"></div>
+      <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.25rem;flex-wrap:wrap">
+        <button type="button" class="btn btn-outline btn-sm" onclick="_wiShowStep('input')">Voltar ao texto</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeWorkoutImportModal()">Cancelar</button>
+        <button type="button" id="wi-apply-btn" class="btn btn-primary btn-sm" onclick="wiApplyImport()">Preencher formulário</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: mover modelo para outra pasta -->
 <div id="tpl-move-modal" class="routine-modal-overlay" style="display:none" onclick="if(event.target===this)closeTplMoveModal()">
   <div class="routine-modal-card">
@@ -3619,7 +3687,7 @@ let _wfAllCollapsed = false
 // nem banco; resetAppState limpa no logout.
 const _histSecOpen = new Set()
 // Meu Histórico do aluno com as mesmas seções: aguarda confirmação do Luan. true liga.
-const HIST_SECTIONS_IN_MY_HISTORY = false
+const HIST_SECTIONS_IN_MY_HISTORY = true
 const HIST_SEC_CONFIG = {
   prescribed: { title: 'Treinos prescritos', icon: 'clipboard-list' },
   sessions:   { title: 'Sessões realizadas', icon: 'circle-check' },
@@ -3678,6 +3746,9 @@ let _tplTreeReady           = null   // coluna parent_id: null = ainda não sabe
 let _paList                 = []     // avaliações do aluno aberto na ficha (última leitura)
 let _paCtx                  = null   // { studentId, editId } enquanto o modal está aberto
 let _paBusy                 = false  // envio/edição/remoção em andamento
+let _wiState                = null   // importar treino: revisão aberta { workouts, ignored, warnings }
+let _wiQueue                = null   // importar treino: { items } treinos aguardando a vez (só memória)
+let _wiBusy                 = false  // importar treino: leitura em andamento
 let _paReview               = null   // revisão dos dados da avaliação aberta: { assessmentId, studentId, rows, ... }
 let _pdfjsPromise           = null   // carga única do pdf.js (módulo e worker conferidos por SRI)
 const _tplClosedFolders     = new Set()   // pastas recolhidas na tela (só nesta aba)
@@ -3767,6 +3838,12 @@ function resetAppState() {
   if (reviewModal)  reviewModal.style.display  = 'none'
   const routineModal = document.getElementById('routine-modal')
   if (routineModal)  routineModal.style.display = 'none'
+  const wiModal = document.getElementById('wi-modal')
+  if (wiModal) wiModal.style.display = 'none'
+  const wiText = document.getElementById('wi-text')
+  if (wiText) wiText.value = ''
+  _wiState = null
+  _wiQueue = null
   _editingRoutineId = null
   document.body.style.overflow = ''
 
@@ -9302,6 +9379,7 @@ async function restoreWorkoutFormState() {
 // redirecionamento de saveWorkout).
 function cancelWorkoutForm() {
   const wasEditing = !!editingWorkoutId
+  _wiQueue = null
   clearWorkoutFormState()
   editingWorkoutId    = null
   _wfEditingCreatedBy = null
@@ -9376,6 +9454,7 @@ function _resolveExerciseName(rawName, catalog) {
 }
 
 async function setupWorkoutForm(opts = {}) {
+  if (!opts._wiKeepQueue) _wiQueue = null   // a fila do importador só sobrevive ao próprio "próximo"
   editingWorkoutId    = null
   _wfAllCollapsed     = false
   _wfEditingCreatedBy = null
@@ -10155,6 +10234,9 @@ async function deleteTemplate(templateId) {
 function _syncUseTemplateBtn() {
   const btn = document.getElementById('use-tpl-btn')
   if (btn) btn.style.display = !editingWorkoutId && profile?.role === 'personal' ? 'inline-flex' : 'none'
+  const imp = document.getElementById('import-wk-btn')
+  if (imp) imp.style.display = !editingWorkoutId && profile?.role === 'personal' ? 'inline-flex' : 'none'
+  _wiSyncQueueNote()
 }
 
 // Linhas do formulário de treino com algo digitado (nome ou algum valor).
@@ -10262,6 +10344,264 @@ async function applyTemplateToWorkoutForm(templateId) {
   refreshTotalVolume()
   saveWorkoutFormState()
   toast(`Modelo "${tpl.name}" aplicado. Revise e salve o treino.`, 'success')
+}
+
+// ── Importar treino de texto/PDF ──
+// Fluxo: colar texto ou enviar PDF -> leitura por regras (wiParseText, sem IA) -> revisão
+// editável com avisos -> "Preencher formulário". Nada é gravado aqui: o PDF não sobe para o
+// bucket e o banco só é tocado pelo saveWorkout de sempre, quando o personal salvar. Com
+// vários treinos ("Treino A", "Treino B"), o 1º preenche o formulário e os outros ficam numa
+// fila só em memória (_wiQueue): cada um abre preenchido depois que o anterior for salvo.
+// Estado: _wiState, _wiQueue e _wiBusy (declarados junto do estado global, perto de _paBusy).
+
+function openWorkoutImportModal() {
+  if (editingWorkoutId || currentView !== 'workout' || profile?.role !== 'personal') return
+  _wiState = null
+  document.getElementById('wi-pdf-status').textContent = ''
+  _wiShowStep('input')
+  document.getElementById('wi-modal').style.display = 'flex'
+  document.getElementById('wi-text')?.focus()
+}
+
+function closeWorkoutImportModal() {
+  document.getElementById('wi-modal').style.display = 'none'
+  _wiState = null
+}
+
+function _wiShowStep(step) {
+  document.getElementById('wi-step-input').style.display  = step === 'input' ? '' : 'none'
+  document.getElementById('wi-step-review').style.display = step === 'review' ? '' : 'none'
+}
+
+async function wiReadText() {
+  if (_wiBusy) return
+  const text = document.getElementById('wi-text').value
+  if (!text.trim()) { toast('Cole o texto do treino ou envie um PDF.', 'error'); return }
+  _wiBusy = true
+  try {
+    // Catálogo de nomes já usados (mesma leitura do formulário; só SELECT).
+    if (!window._wfExerciseCatalog) window._wfExerciseCatalog = await _loadExerciseCatalog()
+    if (currentView !== 'workout' || editingWorkoutId) { closeWorkoutImportModal(); return }
+    _wiState = wiParseText(text, window._wfExerciseCatalog)
+    _wiShowStep('review')
+    _renderWiReview()
+  } finally {
+    _wiBusy = false
+  }
+}
+
+// PDF: só a camada de texto é lida no navegador (pdf.js, o mesmo da avaliação física).
+async function wiOnPdfChosen(input) {
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || _wiBusy) return
+  const st = document.getElementById('wi-pdf-status')
+  if (file.size > PA_MAX_BYTES) { st.textContent = 'O arquivo passa de 10 MB.'; return }
+  _wiBusy = true
+  st.textContent = 'Lendo o PDF…'
+  let text = ''
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (String.fromCharCode(...bytes.slice(0, 5)) !== '%PDF-') { st.textContent = 'O arquivo não é um PDF válido.'; return }
+    const { numPages, pages } = await _paExtractTextPages(bytes)
+    text = wiPdfPagesText(pages).trim()
+    if (!text) { st.textContent = 'Este PDF não tem texto (parece imagem escaneada): cole o texto à mão.'; return }
+    st.textContent = numPages > PA_PARSE_MAX_PAGES
+      ? `PDF lido: só as ${PA_PARSE_MAX_PAGES} primeiras páginas.` : 'PDF lido. O texto está na caixa acima.'
+  } catch (err) {
+    console.warn('[importar treino] PDF', err?.name || err)
+    st.textContent = 'Não foi possível ler este PDF: cole o texto à mão.'
+    return
+  } finally {
+    _wiBusy = false
+  }
+  document.getElementById('wi-text').value = text
+  await wiReadText()
+}
+
+const _WI_MATCH_LABEL = { catalogo: 'no catálogo', aproximado: 'parecido no catálogo', novo: 'fora do catálogo' }
+
+function _renderWiReview() {
+  const body = document.getElementById('wi-review-body')
+  if (!body || !_wiState) return
+  const { workouts, ignored, warnings } = _wiState
+  const total = workouts.reduce((s, w) => s + w.exercises.length, 0)
+  const num = (wi, ei, field, val, label, attrs = '') => `
+      <label class="wi-f"><span>${label}</span>
+        <input type="number" class="form-control" inputmode="decimal" value="${val ?? ''}" ${attrs}
+               oninput="_wiSet(${wi},${ei},'${field}',this.value)"></label>`
+  const txt = (wi, ei, field, val, label, ph = '') => `
+      <label class="wi-f"><span>${label}</span>
+        <input type="text" class="form-control" value="${escHtml(val ?? '')}" placeholder="${escHtml(ph)}" maxlength="120"
+               oninput="_wiSet(${wi},${ei},'${field}',this.value)"></label>`
+  const exHTML = (it, wi, ei) => {
+    const ex = it.ex
+    const aero = ex.exercise_type === 'aerobico'
+    const timed = ex.measure === 'tempo'
+    const fields = aero
+      ? num(wi, ei, 'duration_min', ex.duration_min, 'Tempo (min)', 'min="0" step="0.5"')
+      : num(wi, ei, 'sets', ex.sets, 'Séries', 'min="1" max="99"')
+        + (timed ? num(wi, ei, 'hold_seconds', ex.hold_seconds, 'Tempo/série (s)', 'min="1" max="3600"')
+                 : num(wi, ei, 'reps', ex.reps, 'Repetições', 'min="1"'))
+        + num(wi, ei, 'weight_kg', ex.weight_kg, ex.bodyweight ? 'Carga (peso corporal)' : 'Carga (kg)', `min="0" step="0.5"${ex.bodyweight ? ' disabled' : ''}`)
+        + num(wi, ei, 'tempo_descanso', ex.tempo_descanso, 'Descanso (s)', 'min="0"')
+        + txt(wi, ei, 'cadencia', ex.cadencia, 'Cadência', '2-0-2-0')
+        + txt(wi, ei, 'training_method', ex.training_method, 'Método', 'Drop set, Bi-set')
+    const warns = it.warnings || []
+    return `<div class="wi-ex${warns.length ? ' wi-ex--warn' : ''}">
+        <div class="wi-ex-top">
+          <input type="text" class="form-control wi-ex-name" list="wf-exercise-catalog" value="${escHtml(ex.exercise_name)}"
+                 maxlength="120" aria-label="Nome do exercício" oninput="_wiSet(${wi},${ei},'exercise_name',this.value)">
+          <span class="wi-badge wi-badge--${it.match}">${aero ? 'aeróbico · ' : ''}${_WI_MATCH_LABEL[it.match] || ''}</span>
+          <button type="button" class="btn btn-sm btn-ghost-danger" onclick="_wiRemoveEx(${wi},${ei})" aria-label="Remover exercício">${icon('x')}</button>
+        </div>
+        <div class="wi-ex-grid">${fields}</div>
+        ${!aero && ex.method_description ? `<div class="wi-ex-desc">Descrição: ${escHtml(ex.method_description)}</div>` : ''}
+        <div class="wi-ex-src">Linha ${it.line}: “${escHtml(it.source)}”</div>
+        ${warns.length ? `<ul class="wi-warn">${warns.map(w => `<li>${icon('triangle-alert')} ${escHtml(w)}</li>`).join('')}</ul>` : ''}
+      </div>`
+  }
+  const wkHTML = (w, wi) => `
+    <section class="wi-wk">
+      <div class="wi-wk-head">
+        <span class="wi-wk-order">${wi === 0 ? 'Agora' : `Depois (${wi + 1}º)`}</span>
+        <input type="text" class="form-control" value="${escHtml(w.title)}" placeholder="Nome do treino (opcional)" maxlength="120"
+               aria-label="Nome do treino" oninput="_wiSetTitle(${wi},this.value)">
+        <button type="button" class="btn btn-sm btn-ghost-danger" onclick="_wiRemoveWorkout(${wi})">${icon('trash-2')} Tirar treino</button>
+      </div>
+      ${w.notes ? `<div class="wi-ex-desc">Observações: ${escHtml(w.notes)}</div>` : ''}
+      ${w.exercises.map((it, ei) => exHTML(it, wi, ei)).join('') || '<div class="wi-empty">Nenhum exercício neste treino.</div>'}
+    </section>`
+
+  body.innerHTML = `
+    <div class="wi-summary">${workouts.length} treino${workouts.length === 1 ? '' : 's'} · ${total} exercício${total === 1 ? '' : 's'}${ignored.length ? ` · ${ignored.length} linha${ignored.length === 1 ? '' : 's'} não entendida${ignored.length === 1 ? '' : 's'}` : ''}</div>
+    ${workouts.length > 1 ? '<div class="wi-note">O 1º treino preenche o formulário agora. Os outros abrem preenchidos, um por vez, depois que você salvar cada um.</div>' : ''}
+    ${warnings.length ? `<ul class="wi-warn wi-warn--global">${warnings.map(w => `<li>${icon('info')} ${escHtml(w)}</li>`).join('')}</ul>` : ''}
+    ${workouts.map(wkHTML).join('') || '<div class="wi-empty">Nenhum exercício reconhecido. Volte ao texto: uma linha por exercício, por exemplo "Supino reto 3x10 20 kg descanso 60s".</div>'}
+    ${ignored.length ? `<section class="wi-ignored">
+      <div class="section-label" style="margin:0 0 .5rem">Linhas não entendidas (ficam de fora)</div>
+      ${ignored.map((g, gi) => `<div class="wi-ign-row"><span>Linha ${g.line}: “${escHtml(g.text)}” <em>(${escHtml(g.reason)})</em></span>
+        <button type="button" class="btn btn-sm btn-outline" onclick="_wiIgnoredToEx(${gi})">${icon('plus')} Incluir como exercício</button></div>`).join('')}
+    </section>` : ''}`
+  document.getElementById('wi-apply-btn').disabled = !total
+}
+
+const _WI_NUM_FIELDS = new Set(['sets', 'reps', 'hold_seconds', 'weight_kg', 'tempo_descanso', 'duration_min'])
+
+function _wiSet(wi, ei, field, value) {
+  const it = _wiState?.workouts?.[wi]?.exercises?.[ei]
+  if (!it) return
+  if (_WI_NUM_FIELDS.has(field)) {
+    const n = parseFloat(String(value).replace(',', '.'))
+    it.ex[field] = isNaN(n) || n < 0 ? null : (field === 'weight_kg' || field === 'duration_min' ? n : Math.round(n))
+  } else {
+    it.ex[field] = String(value).slice(0, 120).trim() || (field === 'exercise_name' ? '' : null)
+  }
+}
+
+function _wiSetTitle(wi, value) {
+  const w = _wiState?.workouts?.[wi]
+  if (w) w.title = String(value).slice(0, 120)
+}
+
+function _wiRemoveEx(wi, ei) {
+  const w = _wiState?.workouts?.[wi]
+  if (!w) return
+  w.exercises.splice(ei, 1)
+  _renderWiReview()
+}
+
+function _wiRemoveWorkout(wi) {
+  if (!_wiState?.workouts?.[wi]) return
+  _wiState.workouts.splice(wi, 1)
+  _renderWiReview()
+}
+
+// "Incluir como exercício": a linha vira um exercício com o texto como nome, para completar à mão.
+function _wiIgnoredToEx(gi) {
+  const g = _wiState?.ignored?.[gi]
+  if (!g) return
+  if (!_wiState.workouts.length) _wiState.workouts.push({ title: '', notes: '', exercises: [] })
+  const ex = _wiBlankEx()
+  ex.exercise_name = wiStripBullet(g.text).trim().slice(0, 120)
+  _wiState.workouts[_wiState.workouts.length - 1].exercises.push({ ex, line: g.line, source: g.text, match: 'novo',
+    warnings: ['incluída à mão: preencha séries, repetições e carga'] })
+  _wiState.ignored.splice(gi, 1)
+  _renderWiReview()
+}
+
+// Exercícios com nome; treinos sem exercício ficam de fora.
+function _wiReadyWorkouts() {
+  return (_wiState?.workouts || [])
+    .map(w => ({ title: (w.title || '').trim(), notes: (w.notes || '').trim(),
+      exercises: w.exercises.filter(it => (it.ex.exercise_name || '').trim()).map(it => ({ ...it.ex, exercise_name: it.ex.exercise_name.trim() })) }))
+    .filter(w => w.exercises.length)
+}
+
+// Preenche o formulário de treino (só a tela e o rascunho local, como o "Usar modelo").
+function _wiFillForm(w) {
+  document.getElementById('exercise-list').innerHTML = ''
+  _populateExerciseRows(w.exercises, { withDbId: false })
+  const nameEl  = document.getElementById('wf-name')
+  const notesEl = document.getElementById('wf-notes')
+  if (nameEl && !nameEl.value.trim() && w.title)   nameEl.value  = w.title
+  if (notesEl && !notesEl.value.trim() && w.notes) notesEl.value = w.notes.slice(0, 500)
+  updateRemoveButtons()
+  updateReorderButton()
+  updateReplicateButton()
+  refreshTotalVolume()
+  saveWorkoutFormState()
+}
+
+function wiApplyImport() {
+  if (editingWorkoutId || currentView !== 'workout') { closeWorkoutImportModal(); return }
+  const ready = _wiReadyWorkouts()
+  if (!ready.length) { toast('Nenhum exercício com nome para importar.', 'error'); return }
+  const filled = _wfFilledExerciseCount()
+  if (filled && !confirm(`Substituir ${filled === 1 ? 'o exercício já preenchido' : `os ${filled} exercícios já preenchidos`} pelo treino importado?`)) return
+  closeWorkoutImportModal()
+  _wiFillForm(ready[0])
+  _wiQueue = ready.length > 1 ? { items: ready.slice(1) } : null
+  _wiSyncQueueNote()
+  toast(ready.length > 1
+    ? `Treino importado. Revise e salve; depois abre o próximo (${ready.length - 1} na fila).`
+    : 'Treino importado. Revise e salve o treino.', 'success')
+}
+
+function _wiSyncQueueNote() {
+  const el = document.getElementById('wi-queue-note')
+  if (!el) return
+  const items = _wiQueue?.items || []
+  if (!items.length || editingWorkoutId) { el.style.display = 'none'; el.innerHTML = ''; return }
+  const names = items.map((w, i) => escHtml(w.title || `Treino ${i + 2}`)).join(', ')
+  el.innerHTML = `${icon('info')} <span>Importação: ${items.length === 1 ? 'falta 1 treino' : `faltam ${items.length} treinos`} (${names}). Depois de salvar este, o próximo abre preenchido.</span>
+    <button type="button" class="btn btn-sm btn-outline" onclick="wiDiscardQueue()">Descartar ${items.length === 1 ? 'o próximo' : 'os próximos'}</button>`
+  el.style.display = 'flex'
+}
+
+function wiDiscardQueue() {
+  _wiQueue = null
+  _wiSyncQueueNote()
+}
+
+// Chamado pelo saveWorkout depois de criar um treino: abre o próximo da fila, se houver.
+async function _wiOpenNextQueued(studentId) {
+  const next = _wiQueue?.items?.shift()
+  if (!next) { _wiQueue = null; return false }
+  if (!_wiQueue.items.length) _wiQueue = null
+  const keep = _wiQueue
+  await setupWorkoutForm({ ...currentViewOpts, _wiKeepQueue: true })
+  if (currentView !== 'workout' || editingWorkoutId) { _wiQueue = null; _wiSyncQueueNote(); return true }
+  _wiQueue = keep
+  const sel = document.getElementById('wf-student')
+  if (sel && studentId && [...sel.options].some(o => o.value === studentId)) {
+    sel.value = studentId
+    onWfStudentChange()
+  }
+  _wiFillForm(next)
+  _wiSyncQueueNote()
+  toast(`"${next.title || 'Próximo treino'}" pronto: revise e salve.`, 'info')
+  return true
 }
 
 // ── Editor de modelo ──
@@ -11562,7 +11902,8 @@ async function saveWorkout(e) {
       })).catch(err => console.warn('[notify-new-workout] falhou silenciosamente:', err))
 
       clearWorkoutFormState()
-      _redirectAfterWorkoutForm(false)
+      if (_wiQueue?.items?.length) _wiOpenNextQueued(studentId)   // próximo treino importado
+      else _redirectAfterWorkoutForm(false)
     }
   } catch (err) {
     toast('Erro ao salvar: ' + err.message, 'error')
@@ -12608,6 +12949,434 @@ function paBuildSavePayload(rows) {
   return { ok: true, rows: out }
 }
 // @@pa-parse-pure:end
+
+// @@wi-parse-pure:begin
+// Importar treino de texto/PDF, por regras e sem IA. Entrada: texto (colado ou tirado da
+// camada de texto do PDF) e o catálogo de nomes do personal ({ canonicalByKey, names }).
+// Saída: treinos com exercícios no formato de template_exercises, avisos por exercício e
+// as linhas não entendidas. Nada aqui grava, lê o banco ou mexe na tela.
+const WI_MAX_CHARS = 20000
+const WI_MAX_LINES = 400
+
+const WI_CHAR_MAP = { '×': 'x', '–': '-', '—': '-', '‑': '-', '−': '-', '‐': '-', '’': "'", '´': "'",
+  '′': "'", '‘': "'", '″': '"', '“': '"', '”': '"', ' ': ' ', '\t': ' ' }
+
+// Minúsculo e sem acento, com o MESMO tamanho do original (índice a índice), para que os
+// trechos achados no texto dobrado possam ser recortados do texto original.
+function wiFold(s) {
+  s = String(s ?? '')
+  let out = ''
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (WI_CHAR_MAP[ch]) { out += WI_CHAR_MAP[ch]; continue }
+    const f = ch.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    if (f.length === 1) { out += f; continue }
+    const l = ch.toLowerCase()
+    out += l.length === 1 ? l : ' '
+  }
+  return out
+}
+
+// Chave de comparação de nomes: sem acento, minúsculo, só letras e números.
+function wiKey(s) {
+  return wiFold(s).replace(/\bc\//g, 'com ').replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+const WI_DUR = String.raw`(?<![a-z0-9.,=])(?:(\d{1,2})\s*(?:min|minutos?|m|')\s*(?:e\s*)?(\d{1,2})\s*(?:s|seg|segs|segundos?|''|")?(?![a-z\d])|(\d{1,2}):(\d{2})(?!\d)|(\d{1,2}(?:[.,]5)?)\s*(?:min|mins|minutos?|')(?![a-z'])|(\d{1,3})\s*(?:s|seg|segs|segundos?|''|")(?![a-z]))`
+
+// Segundos a partir dos grupos de WI_DUR (g = array com os 6 grupos, na ordem).
+function wiDurSecs(g) {
+  if (g[0] != null) return Number(g[0]) * 60 + Number(g[1])
+  if (g[2] != null) return Number(g[2]) * 60 + Number(g[3])
+  if (g[4] != null) return Math.round(Number(String(g[4]).replace(',', '.')) * 60)
+  if (g[5] != null) return Number(g[5])
+  return null
+}
+
+function wiFmtDur(secs) { return `${secs} s` }
+
+const WI_METHODS = [
+  [/\brest[\s-]?pause\b/g, 'Rest-pause'],
+  [/\bdrop[\s-]?sets?\b|\bdropsets?\b/g, 'Drop set'],
+  [/\bbi[\s-]?sets?\b|\bbisets?\b|\bbi[\s-]?series?\b/g, 'Bi-set'],
+  [/\btri[\s-]?sets?\b|\btrisets?\b|\btri[\s-]?series?\b/g, 'Tri-set'],
+  [/\bsuper[\s-]?(?:sets?|series?)\b/g, 'Super-set'],
+  [/\bgiant[\s-]?sets?\b/g, 'Giant set'],
+  [/\bcluster(?:[\s-]?sets?)?\b/g, 'Cluster'],
+  [/\bpiramide(?:\s+(crescente|decrescente))?\b/g, m => m[1] ? `Pirâmide ${m[1]}` : 'Pirâmide'],
+]
+
+const WI_AEROBIC = /\b(esteira|bike|bicicleta|ergometrica|eliptico|transport|corrida|caminhada|escada|spinning|remo ergometro|simulador de escada|air bike)\b/
+
+const WI_EDGE_WORDS = new Set(['de', 'com', 'e', 'na', 'no', 'em', 'por', 'a', 'x', 'cada', 'serie', 'series',
+  'set', 'sets', 'rep', 'reps', 'repeticao', 'repeticoes', 'descanso', 'desc', 'intervalo', 'pausa', 'cadencia',
+  'cad', 'carga', 'peso', 'metodo', 'tecnica', 'kg', 'seg', 'segundos', 'min', 'minutos', 'tempo', 'vezes', 'ate'])
+
+// Tira bullets e numeração do começo da linha ("- ", "• ", "1) ", "02. ", "3 - ").
+function wiStripBullet(line) {
+  return String(line).replace(/^\s*(?:[-•*·▪●◦>–—]+\s*|\(?\d{1,2}\s*[).:-](?![\d.,])\s*|\(?\d{1,2}[ºo°](?![a-z])\s*[).:-]?\s*)/, '')
+}
+
+// Limpa um pedaço de texto que sobrou: pontuação e palavras de ligação nas pontas.
+function wiTrimChunk(orig) {
+  let s = String(orig).replace(/\s+/g, ' ').trim()
+  for (let guard = 0; guard < 20; guard++) {
+    const before = s
+    s = s.replace(/^[\s\-:;,.|/\\()[\]{}+=]+|[\s\-:;,.|/\\([\]{}+=]+$/g, '').trim()
+    if (/^\([^()]*\)$/.test(s)) s = s.slice(1, -1).trim()
+    const f = wiFold(s)
+    const first = f.match(/^([a-z]+)\b/)
+    if (first && WI_EDGE_WORDS.has(first[1]) && f.length > first[1].length) s = s.slice(first[1].length).trim()
+    else if (first && WI_EDGE_WORDS.has(first[1]) && f.length === first[1].length) s = ''
+    const fl = wiFold(s)
+    const last = fl.match(/\b([a-z]+)$/)
+    if (last && WI_EDGE_WORDS.has(last[1])) s = s.slice(0, s.length - last[1].length).trim()
+    if (s === before) break
+  }
+  // Parêntese aberto sem par (sobra de "(drop-set na última)") não fica no nome.
+  if ((s.match(/\(/g) || []).length !== (s.match(/\)/g) || []).length) s = s.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim()
+  return s
+}
+
+function wiLev(a, b) {
+  if (a === b) return 0
+  const m = a.length, n = b.length
+  if (!m) return n
+  if (!n) return m
+  let prev = Array.from({ length: n + 1 }, (_, j) => j)
+  for (let i = 1; i <= m; i++) {
+    const cur = [i]
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    }
+    prev = cur
+  }
+  return prev[n]
+}
+
+const _wiCatIndex = new WeakMap()
+const WI_STOP = new Set(['com', 'de', 'do', 'da', 'dos', 'das', 'c', 'na', 'no', 'e', 'a', 'o', 'em', 'para'])
+
+// Palavras do nome sem ligação e sem plural simples ("halteres" -> "haltere").
+function wiNameTokens(s) {
+  return wiKey(s).split(' ').filter(t => t && !WI_STOP.has(t)).map(t => t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t)
+}
+
+// Palavras iguais, ou com 1 letra de diferença quando as duas têm 5+ letras (erro de digitação).
+function _wiTokEq(a, b) {
+  return a === b || (a.length >= 5 && b.length >= 5 && Math.abs(a.length - b.length) <= 1 && wiLev(a, b) <= 1)
+}
+
+// Casa o nome com o catálogo do personal:
+// - "catalogo": mesmas palavras (ignorando maiúscula, acento, pontuação, "com/de/c/" e plural);
+// - "aproximado": palavras quase todas iguais (score >= 0,85, sem empate), com aviso;
+// - "novo": fica como escrito (1ª letra maiúscula), com aviso.
+function wiMatchCatalog(name, catalog) {
+  const raw = String(name || '').trim()
+  if (!raw) return { name: '', match: 'vazio' }
+  const names = catalog?.names || []
+  const tk = wiNameTokens(raw)
+  const joined = tk.join(' ')
+  // Palavras de cada nome do catálogo, calculadas uma vez por catálogo.
+  let idx = _wiCatIndex.get(catalog || _wiCatIndex)
+  if (!idx || idx.names !== names || idx.len !== names.length) {
+    idx = { names, len: names.length, toks: names.map(wiNameTokens) }
+    if (catalog && typeof catalog === 'object') _wiCatIndex.set(catalog, idx)
+  }
+  const ei = joined ? idx.toks.findIndex(nt => nt.join(' ') === joined) : -1
+  if (ei >= 0) return { name: names[ei], match: 'catalogo' }
+  let best = [], bestScore = 0
+  for (let k = 0; k < names.length; k++) {
+    const n = names[k], nt = idx.toks[k]
+    if (!nt.length || !tk.length) continue
+    if (Math.min(nt.length, tk.length) * 2 / (nt.length + tk.length) < 0.85) continue   // nem tudo igual chegaria a 0,85
+    const left = [...nt]
+    let inter = 0
+    for (const t of tk) {
+      const j = left.findIndex(x => _wiTokEq(x, t))
+      if (j >= 0) { inter++; left.splice(j, 1) }
+    }
+    const score = (2 * inter) / (tk.length + nt.length)
+    if (score > bestScore + 1e-9) { bestScore = score; best = [n] }
+    else if (score > 0 && Math.abs(score - bestScore) < 1e-9) best.push(n)
+  }
+  if (best.length === 1 && bestScore >= 0.85) return { name: best[0], match: 'aproximado', from: raw }
+  return { name: raw.charAt(0).toUpperCase() + raw.slice(1), match: 'novo' }
+}
+
+function _wiBlankEx() {
+  return { exercise_name: '', exercise_type: 'musculacao', sets: null, weight_kg: null, reps: null,
+    cadencia: null, tempo_descanso: null, duration_min: null, distance_km: null, speed_kmh: null,
+    recovery_interval_min: null, recovery_speed_kmh: null, hr_min: null, hr_max: null,
+    training_method: null, method_description: null, bodyweight: false, measure: 'reps', hold_seconds: null }
+}
+
+// Lê UMA linha (já sem bullet). Devolve { params, chunks, consumedAny, notes[] }:
+// params = campos achados; chunks = pedaços de texto que sobraram, na ordem.
+function wiScanLine(orig) {
+  const f = wiFold(orig)
+  const used = new Array(f.length).fill(false)
+  const p = {}
+  const notes = []
+  const free = (s, e) => { for (let i = s; i < e; i++) if (used[i]) return false; return true }
+  const mark = (s, e) => { for (let i = s; i < e; i++) used[i] = true }
+  const each = (re, fn) => {
+    re.lastIndex = 0
+    let m
+    while ((m = re.exec(f))) {
+      if (!m[0]) { re.lastIndex++; continue }
+      const s = m.index, e = m.index + m[0].length
+      if (free(s, e) && fn(m) !== false) mark(s, e)
+    }
+  }
+  const repsList = (first, tail) => [Number(first), ...(tail || '').split(/\s*(?:a|ate|-|\/|,)\s*/).filter(Boolean).map(Number)]
+
+  // 1. Método (antes do descanso: "rest-pause" não é descanso).
+  const methods = []
+  for (const [re, label] of WI_METHODS) each(re, m => { methods.push(typeof label === 'function' ? label(m) : label) })
+  if (methods.length) p.training_method = [...new Set(methods)].join(' + ')
+
+  // 2. Cadência: com a palavra ("cadência 2020", "cad: 3-0-1-0") ou 4 dígitos com hífen.
+  const setCad = d => { p.cadencia = d.filter(x => x != null).join('-') }
+  each(/\b(?:cadencia|cad)\.?\s*(?:de|:|=)?\s*(\d)\s*[-/.]?\s*(\d)\s*[-/.]?\s*(\d)(?:\s*[-/.]?\s*(\d))?(?!\d)/g,
+    m => { if (p.cadencia) return false; setCad([m[1], m[2], m[3], m[4]]) })
+  each(/(?<![\d.,x])(\d)-(\d)-(\d)(?:-(\d))?(?![\d.,])/g, m => { if (p.cadencia) return false; setCad([m[1], m[2], m[3], m[4]]) })
+
+  // 3. Séries × repetições.
+  // Faixa/lista de reps: o número não pode ser começo de duração ou carga ("– 1min30", "/20kg").
+  const TAIL = String.raw`((?:\s*(?:a|ate|-|/)\s*\d{1,3}(?![\d.,:'"a-z]|\s*(?:min|minutos?|seg|segundos?|s\b|kgs?\b|quilos?)))*)`
+  const TIMED = String.raw`(\s*(?:s|seg|segs|segundos?|''|")(?![a-z]))?`
+  const REPW = String.raw`(?:\s*(?:repeticoes|repeticao|reps?)\b)?`
+  const takeSR = (sets, first, tail, timed) => {
+    if (p.sets != null) { notes.push('mais de uma indicação de séries: ficou a primeira'); return }
+    p.sets = Number(sets)
+    const list = repsList(first, tail)
+    if (timed) { p.measure = 'tempo'; p.hold_seconds = list[0]; p.reps = null }
+    else p.reps = list[0]
+    if (list.length > 1) {
+      const sep = /-|a|ate/.test(tail || '') && list.length === 2 && list[1] > list[0] ? ' a ' : '/'
+      p.repsText = list.join(sep)
+      notes.push(`${timed ? 'tempos' : 'repetições'} ${p.repsText}: ficou ${list[0]} (o resto foi para a descrição)`)
+    }
+  }
+  each(new RegExp(String.raw`(?<![\d.,])(\d{1,2})\s*(?:x|\*)\s*(\d{1,3})` + TAIL + TIMED + REPW, 'g'),
+    m => takeSR(m[1], m[2], m[3], m[4]))
+  each(new RegExp(String.raw`(?<![\d.,])(\d{1,2})\s*(?:series|serie|sets?|vezes)\s*(?:de|com|x|:)?\s*(\d{1,3})` + TAIL + TIMED + REPW, 'g'),
+    m => takeSR(m[1], m[2], m[3], m[4]))
+  each(/(?<![\d.,])(\d{1,2})\s*(?:series|serie|sets?)\b/g, m => { if (p.sets != null) return false; p.sets = Number(m[1]) })
+  each(new RegExp(String.raw`(?<![\d.,])(\d{1,3})` + TAIL + String.raw`\s*(?:repeticoes|repeticao|reps?)\b`, 'g'), m => {
+    if (p.reps != null || p.hold_seconds != null) return false
+    const list = repsList(m[1], m[2]); p.reps = list[0]
+    if (list.length > 1) { p.repsText = list.join('/'); notes.push(`repetições ${p.repsText}: ficou ${list[0]} (o resto foi para a descrição)`) }
+  })
+  each(/\b(?:ate\s+a\s+)?falha\b/g, () => { p.toFailure = true })
+
+  // 4. Carga: "20 kg", "20/22/24 kg", "carga 20", "peso corporal".
+  each(/\bpeso\s+(?:corporal|do\s+corpo)\b/g, () => { p.bodyweight = true })
+  each(/(?<![\d.,])(\d{1,3}(?:[.,]\d{1,2})?)((?:\s*(?:\/|-|a|,)\s*\d{1,3}(?:[.,]\d{1,2})?)*)\s*(?:kgs?|quilos?|kilos?)\b/g, m => {
+    if (p.weight_kg != null) { notes.push('mais de uma carga na linha: ficou a primeira'); return }
+    const list = [m[1], ...(m[2] || '').split(/\s*(?:\/|-|a|,)\s*/).filter(Boolean)].map(x => Number(String(x).replace(',', '.')))
+    p.weight_kg = list[0]
+    if (list.length > 1) { p.weightText = list.join('/') + ' kg'; notes.push(`cargas ${p.weightText}: ficou ${list[0]} kg (o resto foi para a descrição)`) }
+  })
+  each(/\bcarga\s*(?:de|:|=)?\s*(\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,]|\s*x)/g, m => {
+    if (p.weight_kg != null) return false
+    p.weight_kg = Number(m[1].replace(',', '.'))
+  })
+
+  // 5. Descanso: com a palavra ("descanso 70s", "intervalo: 1min30", "desc 90") ou duração solta.
+  each(new RegExp(String.raw`\b(?:descanso|desc|intervalo|pausa|rest|recuperacao)\.?\s*(?:de|:|=|entre\s+series)?\s*(?:${WI_DUR}|(\d{1,3})(?![\d.,]|\s*(?:x|kg|rep)))`, 'g'), m => {
+    if (p.tempo_descanso != null) return false
+    p.tempo_descanso = m[7] != null ? Number(m[7]) : wiDurSecs(m.slice(1, 7))
+  })
+  // Duração antes da palavra: "1min30 de descanso", "70 segundos de intervalo".
+  each(new RegExp(WI_DUR + String.raw`\s*(?:de\s+)?(?:descanso|intervalo|pausa)\b`, 'g'), m => {
+    if (p.tempo_descanso != null) return false
+    p.tempo_descanso = wiDurSecs(m.slice(1, 7))
+  })
+  // Complemento sem informação nova ("entre séries", "entre as séries").
+  each(/\bentre\s+(?:as\s+)?series\b/g, () => {})
+  const looseDur = []
+  each(new RegExp(WI_DUR, 'g'), m => { looseDur.push(wiDurSecs(m.slice(1, 7))) })
+
+  // Pedaços que sobraram (texto original, na ordem).
+  const chunks = []
+  let cur = '', curStart = -1
+  for (let i = 0; i <= f.length; i++) {
+    if (i < f.length && !used[i]) { if (curStart < 0) curStart = i; cur += orig[i] }
+    else if (cur) { chunks.push(cur); cur = ''; curStart = -1 }
+  }
+  // name: pedaço limpo (para nome); raw: só sem pontuação nas pontas (para a descrição).
+  const tidy = c => {
+    let s = String(c).replace(/\s+/g, ' ').replace(/^[\s\-:;,.|/\\()[\]{}+=]+|[\s\-:;,.|/\\()[\]{}+=]+$/g, '').trim()
+    if ((s.match(/\(/g) || []).length !== (s.match(/\)/g) || []).length) s = s.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim()
+    return s
+  }
+  const kept = chunks.map(c => ({ name: wiTrimChunk(c), raw: tidy(c) })).filter(c => c.name)
+  return { p, looseDur, chunks: kept.map(c => c.name), rawChunks: kept.map(c => c.raw), notes }
+}
+
+function _wiIsTitle(f) {
+  return /^(?:treino|ficha|dia|sessao|sequencia|rotina)\s*[:\-.]?\s*(?:[a-z]|\d{1,2}|i{1,3}|iv|v|vi)\b/.test(f)
+}
+
+// Texto -> { workouts: [{ title, notes, exercises: [{ ex, warnings, source, match }] }], ignored, warnings }
+function wiParseText(text, catalog) {
+  const warnings = []
+  let src = String(text ?? '').replace(/\r\n?/g, '\n')
+  if (src.length > WI_MAX_CHARS) { src = src.slice(0, WI_MAX_CHARS); warnings.push(`Texto longo: só os primeiros ${WI_MAX_CHARS} caracteres foram lidos.`) }
+  let lines = src.split('\n')
+  if (lines.length > WI_MAX_LINES) { lines = lines.slice(0, WI_MAX_LINES); warnings.push(`Só as primeiras ${WI_MAX_LINES} linhas foram lidas.`) }
+
+  const workouts = []
+  const ignored = []
+  let cur = null
+  const ensure = () => { if (!cur) { cur = { title: '', notes: '', exercises: [], defaults: null }; workouts.push(cur) } return cur }
+
+  lines.forEach((rawLine, idx) => {
+    const lineNo = idx + 1
+    const original = String(rawLine).trim()
+    if (!original) return
+    const line = wiStripBullet(original).trim()
+    if (!line) return
+    const f = wiFold(line)
+
+    // Título de treino: "Treino A", "TREINO B - Costas", "Dia 1:", "Ficha 2".
+    if (_wiIsTitle(f) && !/(?<![\d.,])\d{1,2}\s*(?:x|\*)\s*\d|\d\s*(?:series|serie)\b/.test(f)) {
+      cur = { title: line.replace(/[\s:;\-]+$/, '').trim().slice(0, 120), notes: '', exercises: [], defaults: null }
+      workouts.push(cur)
+      return
+    }
+    // Observação geral do treino.
+    const obs = f.match(/^(?:obs|observacao|observacoes|nota|notas)\b\.?\s*[:\-]?\s*/)
+    if (obs) {
+      const w = ensure()
+      const t = line.slice(obs[0].length).trim()
+      if (t) w.notes = w.notes ? `${w.notes} ${t}` : t
+      return
+    }
+
+    const sc = wiScanLine(line)
+    const p = sc.p
+    const hasParams = ['sets', 'reps', 'hold_seconds', 'weight_kg', 'tempo_descanso', 'cadencia', 'training_method']
+      .some(k => p[k] != null) || p.bodyweight || sc.looseDur.length > 0
+    let nameText = sc.chunks[0] || ''
+    let extras = sc.rawChunks.slice(1)
+    // Número solto ("60") não vira nome nem descrição.
+    const looseNums = []
+    if (/^\d+(?:[.,]\d+)?$/.test(nameText)) { looseNums.push(nameText); nameText = sc.chunks[1] || ''; extras = sc.rawChunks.slice(2) }
+    extras = extras.filter(x => { if (/^\d+(?:[.,]\d+)?$/.test(x)) { looseNums.push(x); return false } return true })
+
+    // Linha só de parâmetros: completa o exercício anterior (ou vale para o treino todo).
+    if (!nameText) {
+      if (!hasParams) { ignored.push({ line: lineNo, text: original, reason: 'não entendi esta linha' }); return }
+      const w = ensure()
+      const prev = w.exercises[w.exercises.length - 1]
+      const apply = (target, warnTo) => {
+        const set = (k, v) => { if (v != null && target[k] == null) target[k] = v }
+        set('sets', p.sets); set('reps', p.reps); set('weight_kg', p.weight_kg)
+        set('cadencia', p.cadencia); set('training_method', p.training_method)
+        set('tempo_descanso', p.tempo_descanso ?? (sc.looseDur[0] ?? null))
+        if (p.bodyweight && !target.bodyweight) target.bodyweight = true
+        if (warnTo) warnTo.push(`linha ${lineNo} ("${original.slice(0, 60)}") completou este exercício`)
+      }
+      if (prev) apply(prev.ex, prev.warnings)
+      else {
+        w.defaults = w.defaults || {}
+        apply(w.defaults, null)
+        warnings.push(`Linha ${lineNo} ("${original.slice(0, 60)}") vale para todos os exercícios ${w.title ? `de "${w.title}"` : 'deste treino'} que não informam isso.`)
+      }
+      return
+    }
+
+    // Vários exercícios na mesma linha ("Rosca direta + Tríceps corda 3x12"): um por parte.
+    const parts = nameText.split(/\s*\+\s*/).map(wiTrimChunk).filter(Boolean)
+    const firstMatch = wiMatchCatalog(parts[0], catalog)
+    // Fora do catálogo, só um tempo solto não basta para virar exercício (exceto aeróbico: "Esteira 20 min").
+    const strong = hasParams && !(sc.looseDur.length && !['sets', 'reps', 'hold_seconds', 'weight_kg', 'tempo_descanso', 'cadencia', 'training_method']
+      .some(k => p[k] != null) && !p.bodyweight && !WI_AEROBIC.test(wiFold(parts[0] || '')))
+    if (!strong && parts.length === 1 && firstMatch.match !== 'catalogo' && firstMatch.match !== 'aproximado') {
+      ignored.push({ line: lineNo, text: original, reason: 'sem séries/repetições e fora do catálogo' })
+      return
+    }
+    const w = ensure()
+    let method = p.training_method || null
+    const autoMethod = parts.length > 1 && !method
+    if (autoMethod) method = parts.length === 2 ? 'Bi-set' : parts.length === 3 ? 'Tri-set' : 'Giant set'
+
+    parts.forEach((part, k) => {
+      const mt = k === 0 ? firstMatch : wiMatchCatalog(part, catalog)
+      const ex = _wiBlankEx()
+      const warns = [...sc.notes]
+      ex.exercise_name = mt.name.slice(0, 120)
+      const nk = wiFold(ex.exercise_name)
+      const aerobic = WI_AEROBIC.test(nk) && p.sets == null
+      if (aerobic) {
+        ex.exercise_type = 'aerobico'
+        const secs = sc.looseDur[0] ?? null
+        if (secs != null) ex.duration_min = Math.round((secs / 60) * 10) / 10
+        else warns.push('aeróbico sem duração: preencha o tempo')
+        if (p.tempo_descanso != null) warns.push('descanso não se aplica a aeróbico: ignorado')
+      } else {
+        ex.sets = p.sets ?? null
+        ex.reps = p.reps ?? null
+        ex.measure = p.measure || 'reps'
+        ex.hold_seconds = p.hold_seconds ?? null
+        ex.weight_kg = p.weight_kg ?? null
+        ex.bodyweight = !!p.bodyweight
+        ex.cadencia = p.cadencia || null
+        ex.tempo_descanso = p.tempo_descanso ?? (sc.looseDur[0] ?? null)
+        if (p.tempo_descanso == null && sc.looseDur.length) warns.push(`descanso de ${wiFmtDur(sc.looseDur[0])} lido sem a palavra "descanso": confira`)
+        if (sc.looseDur.length > 1) warns.push('mais de uma duração na linha: ficou a primeira como descanso')
+        ex.training_method = method
+        const desc = []
+        if (p.repsText) desc.push(`${ex.measure === 'tempo' ? 'Tempos' : 'Repetições'}: ${p.repsText}`)
+        if (p.weightText) desc.push(`Cargas: ${p.weightText}`)
+        if (p.toFailure) desc.push('Até a falha')
+        if (extras.length) desc.push(extras.join(' · '))
+        ex.method_description = desc.length ? desc.join('. ').slice(0, 500) : null
+        if (ex.sets == null) warns.push('séries não encontradas')
+        if (ex.measure === 'tempo' ? ex.hold_seconds == null : ex.reps == null) warns.push(p.toFailure ? 'repetições "até a falha": informe um número' : 'repetições não encontradas')
+        if (ex.weight_kg == null && !ex.bodyweight) warns.push('carga não informada')
+        if (ex.tempo_descanso != null && ex.tempo_descanso > 600) warns.push(`descanso de ${ex.tempo_descanso} s parece alto: confira`)
+        if (ex.sets != null && (ex.sets < 1 || ex.sets > 20)) warns.push(`${ex.sets} séries parece fora do normal: confira`)
+        if (ex.cadencia && ex.cadencia.split('-').length === 3) warns.push('cadência com 3 tempos: o metrônomo usa 2 ou 4')
+      }
+      if (extras.length) warns.push(`trecho não entendido foi para a descrição: "${extras.join(' · ').slice(0, 80)}"`)
+      if (looseNums.length) warns.push(`número solto sem unidade ignorado: ${looseNums.join(', ')}`)
+      if (mt.match === 'aproximado') warns.push(`nome "${mt.from}" casado com "${mt.name}" do catálogo: confira`)
+      if (mt.match === 'novo') warns.push('nome fora do catálogo: fica como escrito')
+      if (autoMethod && k === 0) warns.push(`${parts.length} exercícios na mesma linha: separados e marcados como ${method}`)
+      w.exercises.push({ ex, warnings: warns, source: original, line: lineNo, match: mt.match })
+    })
+  })
+
+  // Padrões do treino (linha de parâmetros antes do 1º exercício) completam o que faltar.
+  for (const w of workouts) {
+    if (w.defaults) {
+      for (const it of w.exercises) {
+        if (it.ex.exercise_type === 'aerobico') continue
+        for (const k of ['sets', 'reps', 'weight_kg', 'cadencia', 'training_method', 'tempo_descanso']) {
+          if (it.ex[k] == null && w.defaults[k] != null) {
+            it.ex[k] = w.defaults[k]
+            it.warnings = it.warnings.filter(x => !(k === 'sets' && x === 'séries não encontradas') &&
+              !(k === 'reps' && x === 'repetições não encontradas') && !(k === 'weight_kg' && x === 'carga não informada'))
+          }
+        }
+      }
+    }
+    delete w.defaults
+  }
+  const out = workouts.filter(w => w.exercises.length)
+  for (const w of workouts) if (!w.exercises.length && w.title) warnings.push(`"${w.title}" não tem nenhum exercício reconhecido.`)
+  return { workouts: out, ignored, warnings }
+}
+
+// Texto das páginas do PDF (itens do pdf.js) em linhas, de cima para baixo (usa paRows).
+function wiPdfPagesText(pages) {
+  return (pages || []).map(pg => paRows(pg.items || []).map(r => r.text).join('\n')).join('\n')
+}
+// @@wi-parse-pure:end
 
 // @@ex-parse-pure:begin
 // Exames de sangue — laudo do laboratório Núcleo (texto selecionável): catálogo e leitura por
