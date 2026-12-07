@@ -3754,6 +3754,7 @@ let _wiState                = null   // importar treino: revisão aberta { worko
 let _wiQueue                = null   // importar treino: { items } treinos aguardando a vez (só memória)
 let _wiRoutine              = null   // importar rotina: { studentId, studentName, name, items } até salvar a rotina (só memória)
 let _wiBusy                 = false  // importar treino: leitura em andamento
+let _wiNewRoutine           = null   // importar rotina: { id, name, studentId, saved } rotina já criada, até salvar o 1º treino dela (S13)
 let _paReview               = null   // revisão dos dados da avaliação aberta: { assessmentId, studentId, rows, ... }
 let _pdfjsPromise           = null   // carga única do pdf.js (módulo e worker conferidos por SRI)
 const _tplClosedFolders     = new Set()   // pastas recolhidas na tela (só nesta aba)
@@ -3851,6 +3852,7 @@ function resetAppState() {
   _wiState = null
   _wiQueue = null
   _wiRoutine = null
+  _wiNewRoutine = null   // saiu da conta: sem aviso de rotina sem treino
   const rfImpNote = document.getElementById('rf-import-note')
   if (rfImpNote) { rfImpNote.style.display = 'none'; rfImpNote.textContent = '' }
   _editingRoutineId = null
@@ -4503,6 +4505,7 @@ async function navigateTo(view, opts = {}) {
   // chamam clearWorkoutFormState() antes de redirecionar, e não devemos ressuscitar um
   // rascunho que acabou de ser explicitamente limpo.
   if (view !== 'workout' && currentView === 'workout') {
+    _wiCheckOrphanRoutine()   // S13: saiu do formulário sem salvar nenhum treino da rotina importada
     // Um autosave pendente dispararia depois daqui com active=true e desfaria a marcação
     // abaixo (F5 em outra tela voltaria a abrir o formulário). saveWorkoutFormState(false)
     // lê o formulário na hora, então nada digitado nos últimos 400ms se perde.
@@ -6444,9 +6447,7 @@ function buildExecGroups(executions) {
       if (ex.duration_executed_min != null) entry.duration_executed_min = ex.duration_executed_min
       if (ex.distance_executed_km  != null) entry.distance_executed_km  = ex.distance_executed_km
       if (ex.speed_executed_kmh    != null) entry.speed_executed_kmh    = ex.speed_executed_kmh
-      if (ex.weight_executed != null || ex.reps_executed != null) {
-        entry.sets.push({ set_number: ex.set_number || 1, weight_executed: ex.weight_executed, reps_executed: ex.reps_executed })
-      }
+      if (histHasSet(ex)) entry.sets.push(histSetEntry(ex))
     }
     return Object.values(execByWorkout).map(g => ({
       workoutId:   g.workoutId,
@@ -6525,10 +6526,13 @@ function execGroupsSectionHTML(execGroups, { studentId, reviewsBySession = {}, c
 
               const diff        = executed - planned
               const plannedTxt  = isTimedEx(we) ? `${loadLabel(we, planWeight)} × ${we.hold_seconds} s × ${planSets} séries (por tempo)` : planned > 0 ? `${loadLabel(we, planWeight)} × ${planReps} reps × ${planSets} séries = ${planned.toLocaleString('pt-BR')} kg` : '—'
+              const timed       = notExecuted ? null : histTimedSummary(we, sortedSets, planSets)
               const executedTxt = notExecuted
                 ? '<span style="color:var(--text-muted)">Não executado</span>'
-                : sortedSets.map(s => execSetText(s.set_number, s)).join(' · ') + ` = ${executed.toLocaleString('pt-BR')} kg`
+                : timed ? timed.executedTxt
+                : sortedSets.map(s => execSetText(s.set_number, s, we)).join(' · ') + ` = ${executed.toLocaleString('pt-BR')} kg`
               const diffCell    = notExecuted ? '—'
+                : timed ? timed.diffCell
                 : diff > 0 ? `<span style="color:var(--success)">+${diff.toLocaleString('pt-BR')} kg</span>`
                 : diff < 0 ? `<span style="color:var(--danger)">${diff.toLocaleString('pt-BR')} kg</span>`
                 :             `<span style="color:var(--text-muted)">= 0 kg</span>`
@@ -6778,8 +6782,7 @@ async function renderMyWorkout(gen) {
       if (ex.duration_executed_min != null) entry.duration_executed_min = ex.duration_executed_min
       if (ex.distance_executed_km  != null) entry.distance_executed_km  = ex.distance_executed_km
       if (ex.speed_executed_kmh    != null) entry.speed_executed_kmh    = ex.speed_executed_kmh
-      if (ex.weight_executed != null || ex.reps_executed != null)
-        entry.sets.push({ set_number: ex.set_number || 1, weight_executed: ex.weight_executed, reps_executed: ex.reps_executed })
+      if (histHasSet(ex)) entry.sets.push(histSetEntry(ex))
     }
     const execGroups = Object.values(execByWorkout).map(g => ({
       workoutId: g.workoutId, sessionId: g.sessionId, workoutName: g.workoutName, executedAt: g.executedAt,
@@ -6819,8 +6822,9 @@ async function renderMyWorkout(gen) {
               let executed = 0; sortedSets.forEach(s => { executed += (parseFloat(s.weight_executed) || 0) * (s.reps_executed || 0) }); if (!notExecuted) totalExecutedMusc += executed
               const diff        = executed - planned
               const plannedTxt  = isTimedEx(we) ? `${loadLabel(we, planWeight)} × ${we.hold_seconds} s × ${planSets} séries (por tempo)` : planned > 0 ? `${loadLabel(we, planWeight)} × ${planReps} reps × ${planSets} séries = ${planned.toLocaleString('pt-BR')} kg` : '—'
-              const executedTxt = notExecuted ? '<span style="color:var(--text-muted)">Não executado</span>' : sortedSets.map(s => execSetText(s.set_number, s)).join(' · ') + ` = ${executed.toLocaleString('pt-BR')} kg`
-              const diffCell    = notExecuted ? '—' : diff > 0 ? `<span style="color:var(--success)">+${diff.toLocaleString('pt-BR')} kg</span>` : diff < 0 ? `<span style="color:var(--danger)">${diff.toLocaleString('pt-BR')} kg</span>` : `<span style="color:var(--text-muted)">= 0 kg</span>`
+              const timed       = notExecuted ? null : histTimedSummary(we, sortedSets, planSets)
+              const executedTxt = notExecuted ? '<span style="color:var(--text-muted)">Não executado</span>' : timed ? timed.executedTxt : sortedSets.map(s => execSetText(s.set_number, s, we)).join(' · ') + ` = ${executed.toLocaleString('pt-BR')} kg`
+              const diffCell    = notExecuted ? '—' : timed ? timed.diffCell : diff > 0 ? `<span style="color:var(--success)">+${diff.toLocaleString('pt-BR')} kg</span>` : diff < 0 ? `<span style="color:var(--danger)">${diff.toLocaleString('pt-BR')} kg</span>` : `<span style="color:var(--text-muted)">= 0 kg</span>`
               const methodTag = we?.training_method ? `${icon('zap')} ${escHtml(we.training_method)}` : ''
               const row = `<tr><td style="font-weight:500;color:var(--text-secondary)">${escHtml(we?.exercise_name || '—')}${methodTag ? `<div style="font-size:.68rem;color:var(--accent-soft);margin-top:.1rem">${methodTag}</div>` : ''}</td><td style="color:var(--text-muted);font-size:.82rem">${plannedTxt}</td><td style="color:var(--success);font-weight:600;font-size:.82rem">${executedTxt}</td><td style="font-size:.82rem">${diffCell}</td></tr>`
               const card = `<div class="comp-card">
@@ -9407,6 +9411,7 @@ async function restoreWorkoutFormState() {
 function cancelWorkoutForm() {
   const wasEditing = !!editingWorkoutId
   _wiQueue = null
+  _wiCheckOrphanRoutine()
   clearWorkoutFormState()
   editingWorkoutId    = null
   _wfEditingCreatedBy = null
@@ -9481,7 +9486,7 @@ function _resolveExerciseName(rawName, catalog) {
 }
 
 async function setupWorkoutForm(opts = {}) {
-  if (!opts._wiKeepQueue) _wiQueue = null   // a fila do importador só sobrevive ao próprio "próximo"
+  if (!opts._wiKeepQueue) { _wiQueue = null; _wiCheckOrphanRoutine() }   // a fila do importador só sobrevive ao próprio "próximo"
   editingWorkoutId    = null
   _wfAllCollapsed     = false
   _wfEditingCreatedBy = null
@@ -10423,8 +10428,11 @@ async function wiOnPdfChosen(input) {
   input.value = ''
   if (!file || _wiBusy) return
   const st = document.getElementById('wi-pdf-status')
-  if (file.size > PA_MAX_BYTES) { st.textContent = 'O arquivo passa de 10 MB.'; return }
+  // S14: mesma conferência do envio de avaliação (tipo declarado, vazio, limite de 10 MB e os
+  // bytes iniciais "%PDF-") antes de ler o arquivo inteiro.
   _wiBusy = true
+  const bad = await _paCheckFile(file)
+  if (bad) { _wiBusy = false; st.textContent = bad; return }
   st.textContent = 'Lendo o PDF…'
   let text = ''
   try {
@@ -10602,6 +10610,7 @@ async function wiCreateRoutine() {
 // Chamado pelo saveRoutine depois de criar a rotina importada: abre o 1º treino preenchido.
 async function _wiStartRoutineWorkouts(imp, routineId, routineName) {
   rememberRoutineName(routineId, routineName)
+  _wiNewRoutine = null
   _wiQueue = { items: imp.items.slice() }
   await navigateTo('workout', {
     prefilledStudentId:   imp.studentId,
@@ -10612,7 +10621,9 @@ async function _wiStartRoutineWorkouts(imp, routineId, routineName) {
     _wiKeepQueue:         true
   })
   if (currentViewOpts) delete currentViewOpts._wiKeepQueue   // só valia para esta abertura
-  if (currentView !== 'workout' || editingWorkoutId || !_wiQueue?.items?.length) { _wiQueue = null; _wiSyncQueueNote(); return }
+  // S13: a rotina já existe; até um treino dela ser salvo, desistir/falhar avisa e oferece desfazer.
+  _wiNewRoutine = { id: routineId, name: routineName, studentId: imp.studentId, studentName: imp.studentName, saved: 0 }
+  if (currentView !== 'workout' || editingWorkoutId || !_wiQueue?.items?.length) { _wiQueue = null; _wiSyncQueueNote(); _wiCheckOrphanRoutine(); return }
   const first = _wiQueue.items.shift()
   if (!_wiQueue.items.length) _wiQueue = null
   _wiFillForm(first)
@@ -10711,6 +10722,35 @@ function _wiSyncQueueNote() {
   el.innerHTML = `${icon('info')} <span>Importação: ${items.length === 1 ? 'falta 1 treino' : `faltam ${items.length} treinos`} (${names}). Depois de salvar este, o próximo abre preenchido.</span>
     <button type="button" class="btn btn-sm btn-outline" onclick="wiDiscardQueue()">Descartar ${items.length === 1 ? 'o próximo' : 'os próximos'}</button>`
   el.style.display = 'flex'
+}
+
+// S13: rotina importada criada sem nenhum treino salvo (cancelou, saiu do formulário ou o
+// salvar falhou e a pessoa desistiu): avisa e oferece desfazer. Desfazer só apaga a rotina se
+// ela continuar sem treino nenhum (confere no banco antes).
+function _wiNoteRoutineSave(routineId) {
+  if (!_wiNewRoutine || !routineId || routineId !== _wiNewRoutine.id) return
+  _wiNewRoutine.saved++
+  if (!_wiQueue?.items?.length) _wiNewRoutine = null   // fila acabou: nada a vigiar
+}
+
+function _wiCheckOrphanRoutine() {
+  const r = _wiNewRoutine
+  _wiNewRoutine = null
+  if (!r || r.saved) return
+  toast(`A rotina "${r.name}" foi criada, mas nenhum treino importado foi salvo nela.`, 'error',
+    { actionLabel: 'Desfazer (apagar a rotina)', onAction: () => _wiUndoRoutine(r) })
+}
+
+async function _wiUndoRoutine(r) {
+  if (!_isUuid(r?.id)) return
+  const { count, error: cErr } = await sb.from('workouts').select('id', { count: 'exact', head: true }).eq('routine_id', r.id)
+  if (cErr) { toast('Não foi possível conferir a rotina. Nada foi apagado: ' + cErr.message, 'error'); return }
+  if (count) { toast('A rotina já tem treino salvo e não foi apagada.', 'info'); return }
+  const { data: delRows, error } = await sb.from('routines').delete().eq('id', r.id).select('id')
+  if (error) { toast('Erro ao apagar a rotina: ' + error.message, 'error'); return }
+  if (!delRows?.length) { toast('A rotina não foi apagada (ela já não existe ou você não pode apagá-la).', 'error'); return }
+  toast(`Rotina "${r.name}" desfeita.`, 'success')
+  if (currentView === 'student-sheet' && r.studentId) openStudentSheet(r.studentId, r.studentName)
 }
 
 function wiDiscardQueue() {
@@ -12027,6 +12067,7 @@ async function saveWorkout(e) {
       if (exErr) throw exErr
 
       toast('Treino registrado com sucesso!', 'success')
+      _wiNoteRoutineSave(routineId)
 
       // Fire-and-forget: notifica o aluno por e-mail sem bloquear o fluxo.
       // B24: treino para si mesmo (Meu Treino) não gera e-mail.
@@ -17114,11 +17155,35 @@ function exVolumeText(ex) {
   return isTimedEx(ex) ? `${kg} (${ISOMETRIC_LABEL})` : kg
 }
 
-// "S1: 20×10" / "S1: 58×35 s" (série executada).
-function execSetText(n, s) {
+// "S1: 20×10" / "S1: 58×35 s" (série executada). Com o exercício (we) de peso corporal por
+// tempo, só os segundos: "S1: 30 s" (o peso é o do aluno, não uma carga).
+function execSetText(n, s, we) {
+  if (s.seconds_executed != null && isBodyweightEx(we)) return `S${n}: ${s.seconds_executed} s`
   return s.seconds_executed != null
     ? `S${n}: ${fmtKg(s.weight_executed)}×${s.seconds_executed} s`
     : `S${n}: ${fmtKg(s.weight_executed)}×${s.reps_executed}`
+}
+
+// Histórico agrupado: a série guarda também os segundos (sem eles, o exercício por tempo saía
+// "75,5×null"). Série só com segundos (por tempo, sem carga) também conta como feita.
+const histHasSet   = ex => ex.weight_executed != null || ex.reps_executed != null || ex.seconds_executed != null
+const histSetEntry = ex => ({ set_number: ex.set_number || 1, weight_executed: ex.weight_executed,
+  reps_executed: ex.reps_executed, seconds_executed: ex.seconds_executed ?? null })
+
+// Exercício por tempo no histórico: séries em segundos, soma e diferença em segundos (o volume
+// em kg continua 0, como o banco grava). Devolve null se o exercício não é por tempo.
+function histTimedSummary(we, sortedSets, planSets) {
+  if (!isTimedEx(we) && !sortedSets.some(s => s.seconds_executed != null)) return null
+  const planned  = (planSets || 0) * (parseInt(we?.hold_seconds) || 0)
+  const executed = sortedSets.reduce((t, s) => t + (parseInt(s.seconds_executed) || 0), 0)
+  const diff     = executed - planned
+  return {
+    executedTxt: sortedSets.map(s => execSetText(s.set_number, s, we)).join(' · ') + ` = ${executed.toLocaleString('pt-BR')} s`,
+    diffCell: !planned ? '—'
+      : diff > 0 ? `<span style="color:var(--success)">+${diff.toLocaleString('pt-BR')} s</span>`
+      : diff < 0 ? `<span style="color:var(--danger)">${diff.toLocaleString('pt-BR')} s</span>`
+      :            '<span style="color:var(--text-muted)">= 0 s</span>'
+  }
 }
 
 // Colunas de workout_exercises embutidas no histórico; as novas só com a migration (pedir
@@ -17536,7 +17601,7 @@ function showComparisonModal(finalTime) {
         if (hasExec) {
           const setNumbers = Object.keys(execMap).map(Number).sort((a, b) => a - b)
           executed = setNumbers.reduce((sum, n) => sum + (parseFloat(execMap[n].weight_executed) || 0) * (execMap[n].reps_executed || 0), 0)
-          const setsText = setNumbers.map(n => execSetText(n, execMap[n])).join(' · ')
+          const setsText = setNumbers.map(n => execSetText(n, execMap[n], ex)).join(' · ')
           execCell = `<span style="font-size:.78rem">${setsText}</span> = <strong>${executed.toLocaleString('pt-BR')} kg</strong>`
         } else {
           executed = null
