@@ -3828,6 +3828,7 @@ function _clearPasswordFields() {
 }
 
 function resetAppState() {
+  _clearSchemaRetry()   // S10: nova tentativa da checagem de colunas é da sessão anterior
   // Timer: cancela interval ativo e fecha overlays relacionados
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null }
   timerSeconds = 0
@@ -13250,8 +13251,13 @@ function _wiBlankEx() {
 
 // Lê UMA linha (já sem bullet). Devolve { params, chunks, consumedAny, notes[] }:
 // params = campos achados; chunks = pedaços de texto que sobraram, na ordem.
+// S02: só os primeiros WI_SCAN_MAX caracteres da linha passam pelas regexes de séries, carga etc.
+// O resto não se perde: vai inteiro para os pedaços de texto (nome/descrição), como o que sobra.
+const WI_SCAN_MAX = 300
+
 function wiScanLine(orig) {
   const f = wiFold(orig)
+  const fs = f.length > WI_SCAN_MAX ? f.slice(0, WI_SCAN_MAX) : f
   const used = new Array(f.length).fill(false)
   const p = {}
   const notes = []
@@ -13260,7 +13266,7 @@ function wiScanLine(orig) {
   const each = (re, fn) => {
     re.lastIndex = 0
     let m
-    while ((m = re.exec(f))) {
+    while ((m = re.exec(fs))) {
       if (!m[0]) { re.lastIndex++; continue }
       const s = m.index, e = m.index + m[0].length
       if (free(s, e) && fn(m) !== false) mark(s, e)
@@ -13310,7 +13316,9 @@ function wiScanLine(orig) {
 
   // 4. Carga: "20 kg", "20/22/24 kg", "carga 20", "peso corporal".
   each(/\bpeso\s+(?:corporal|do\s+corpo)\b/g, () => { p.bodyweight = true })
-  each(/(?<![\d.,])(\d{1,3}(?:[.,]\d{1,2})?)((?:\s*(?:\/|-|a|,)\s*\d{1,3}(?:[.,]\d{1,2})?)*)\s*(?:kgs?|quilos?|kilos?)\b/g, m => {
+  // S02: cada número é atômico ((?=(…))\N): a vírgula decimal, uma vez tomada, não é devolvida.
+  // Sem isso, "1,1,1,…" sem "kg" testava todas as leituras decimal/lista (tempo exponencial).
+  each(/(?<![\d.,])(?=(\d{1,3}(?:[.,]\d{1,2})?))\1((?:\s*(?:\/|-|a|,)\s*(?=(\d{1,3}(?:[.,]\d{1,2})?))\3)*)\s*(?:kgs?|quilos?|kilos?)\b/g, m => {
     if (p.weight_kg != null) { notes.push('mais de uma carga na linha: ficou a primeira'); return }
     const list = [m[1], ...(m[2] || '').split(/\s*(?:\/|-|a|,)\s*/).filter(Boolean)].map(x => Number(String(x).replace(',', '.')))
     p.weight_kg = list[0]
@@ -16828,7 +16836,40 @@ async function detectExecDayColumns() {
 
 // B5: uma consulta por tabela em vez de quatro. Se a combinada falhar (alguma coluna ausente),
 // volta às checagens separadas — o resultado de cada flag é o mesmo de antes.
+// S10: só "coluna/tabela não existe" (o banco respondeu) desliga recursos. Falha de rede ou do
+// servidor é transitória: mantém o aviso na tela e tenta de novo, em vez de desligar calado.
+const _SCHEMA_MISSING_CODES = new Set(['42703', '42P01', 'PGRST200', 'PGRST204'])
+function _isSchemaMissingErr(err) {
+  return !!err && (_SCHEMA_MISSING_CODES.has(String(err.code || '')) ||
+    /column .* does not exist|could not find .* column/i.test(String(err.message || '')))
+}
+const SCHEMA_RETRY_MS = [3000, 10000, 30000, 60000]
+let _schemaRetryTimer = null, _schemaRetryTry = 0, _schemaWarnEl = null
+
+function _clearSchemaRetry() {
+  if (_schemaRetryTimer) { clearTimeout(_schemaRetryTimer); _schemaRetryTimer = null }
+  _schemaRetryTry = 0
+  _schemaWarnEl?.remove(); _schemaWarnEl = null
+}
+
+function _scheduleSchemaRetry() {
+  if (!_schemaWarnEl?.isConnected) {
+    toast('Falha de conexão ao carregar o app: peso corporal, tempo por série e "alterar só hoje" ficam indisponíveis até reconectar. Tentando de novo…',
+      'error', { actionLabel: 'Tentar agora', onAction: () => { _schemaWarnEl = null; _schemaRetryNow() } })
+    _schemaWarnEl = document.getElementById('toasts')?.lastElementChild || null
+  }
+  if (_schemaRetryTimer || _schemaRetryTry >= SCHEMA_RETRY_MS.length) return
+  _schemaRetryTimer = setTimeout(_schemaRetryNow, SCHEMA_RETRY_MS[_schemaRetryTry++])
+}
+
+function _schemaRetryNow() {
+  if (_schemaRetryTimer) { clearTimeout(_schemaRetryTimer); _schemaRetryTimer = null }
+  if (!me) return   // saiu da conta: o próximo boot detecta de novo
+  detectSchemaColumns()
+}
+
 async function detectSchemaColumns() {
+  let transient = false
   try {
     const [a, b] = await Promise.all([
       sb.from('workout_exercises').select('bodyweight, measure, hold_seconds').limit(0),
@@ -16836,8 +16877,17 @@ async function detectSchemaColumns() {
         .select('seconds_executed, exercise_name_executed, exercise_type_executed, day_exercise_key, day_sets, day_reps, day_weight_kg, day_hold_seconds')
         .limit(0)
     ])
-    if (!a.error && !b.error) { _bwColumnsReady = true; _execNameColReady = true; _execDayColsReady = true; return }
-  } catch {}
+    if (!a.error && !b.error) {
+      _bwColumnsReady = true; _execNameColReady = true; _execDayColsReady = true
+      if (_schemaWarnEl || _schemaRetryTry) {
+        _clearSchemaRetry()
+        toast('Conexão restabelecida: recursos liberados. Reabra a tela atual para vê-los.', 'success')
+      }
+      return
+    }
+    transient = [a.error, b.error].some(e => e && !_isSchemaMissingErr(e))
+  } catch { transient = true }
+  if (transient) { _scheduleSchemaRetry(); return }
   await Promise.all([detectBodyweightColumns(), detectExecNameColumn(), detectExecDayColumns()])
 }
 

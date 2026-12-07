@@ -4,3 +4,4 @@ backup-policies.sql
 .claude/settings.local.json
 supabase/.temp/
 backup-policies-*.sql
+SEGURANCA-*.md
