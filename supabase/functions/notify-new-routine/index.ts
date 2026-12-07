@@ -74,6 +74,14 @@ serve(async (req) => {
     ])
     if (!student?.email) return json(404, { error: 'not_found' })
 
+    // S06: limite no servidor, contado no banco ANTES de enviar: por rotina e aluno, no
+    // máximo 1 envio + 3 reenvios a cada 10 min. Sem a função no banco (migration seguranca-db2
+    // não aplicada) não envia: falha fechada.
+    const { data: allowed, error: limErr } = await sb.rpc('notify_claim',
+      { p_kind: 'routine', p_ref_id: r.id, p_student_id: r.student_id })
+    if (limErr) { console.error(`[${TAG}] limite indisponível`, limErr.code); return json(503, { error: 'rate_limit_unavailable' }) }
+    if (allowed !== true) return json(429, { error: 'too_many_requests' })
+
     const startFmt = fmtDate(r.start_date)
     const endFmt   = fmtDate(r.end_date)
     const periodHTML = startFmt

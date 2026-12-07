@@ -78,6 +78,14 @@ serve(async (req) => {
     ])
     if (!student?.email) return json(404, { error: 'not_found' })
 
+    // S06: limite no servidor, contado no banco ANTES de enviar: por treino e aluno, no
+    // máximo 1 envio + 3 reenvios a cada 10 min. Sem a função no banco (migration seguranca-db2
+    // não aplicada) não envia: falha fechada.
+    const { data: allowed, error: limErr } = await sb.rpc('notify_claim',
+      { p_kind: 'workout', p_ref_id: w.id, p_student_id: w.student_id })
+    if (limErr) { console.error(`[${TAG}] limite indisponível`, limErr.code); return json(503, { error: 'rate_limit_unavailable' }) }
+    if (allowed !== true) return json(429, { error: 'too_many_requests' })
+
     const ctaUrl = `${APP_URL}/?dl=workout&id=${encodeURIComponent(w.id)}`
     const html = `
 <!DOCTYPE html>
