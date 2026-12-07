@@ -10750,7 +10750,10 @@ async function _wiUndoRoutine(r) {
   if (error) { toast('Erro ao apagar a rotina: ' + error.message, 'error'); return }
   if (!delRows?.length) { toast('A rotina não foi apagada (ela já não existe ou você não pode apagá-la).', 'error'); return }
   toast(`Rotina "${r.name}" desfeita.`, 'success')
-  if (currentView === 'student-sheet' && r.studentId) openStudentSheet(r.studentId, r.studentName)
+  // Nenhuma tela pode continuar mostrando a rotina apagada: formulário ligado a ela perde o
+  // rascunho (e a fila), e o app volta para a ficha do aluno, de onde a rotina foi criada.
+  if (document.getElementById('wf-routine-id')?.value === r.id) { _wiQueue = null; clearWorkoutFormState() }
+  if (r.studentId) openStudentSheet(r.studentId, r.studentName)
 }
 
 function wiDiscardQueue() {
