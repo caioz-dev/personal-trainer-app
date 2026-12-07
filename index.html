@@ -2805,7 +2805,11 @@
       <form id="signup-form" style="display:none" onsubmit="doSignup(event)">
         <div class="form-group">
           <label>Nome completo</label>
-          <input id="s-name" type="text" class="form-control" placeholder="Seu nome" required>
+          <input id="s-name" type="text" class="form-control" placeholder="Seu nome" maxlength="80" required>
+        </div>
+        <div class="form-group">
+          <label>Nome de usuário <span style="color:var(--text-muted);font-weight:400">(opcional)</span></label>
+          <input id="s-username" type="text" class="form-control" placeholder="Ex: caio_fit" maxlength="40" autocomplete="off">
         </div>
         <div class="form-group">
           <label>Email</label>
@@ -2832,10 +2836,27 @@
         <button id="signup-btn" type="submit" class="btn btn-primary btn-block">Criar Conta</button>
       </form>
 
+      <!-- CONFIRME SEU E-MAIL (V01: cadastro sem sessão até o aluno clicar no link) -->
+      <div id="confirm-email-panel" style="display:none;text-align:center">
+        <div style="font-size:1.05rem;font-weight:700;margin-bottom:.5rem">Confirme seu e-mail</div>
+        <p style="font-size:.88rem;color:var(--text-muted);line-height:1.6;margin:0 0 1rem">
+          Enviamos um link de confirmação para <strong id="confirm-email-addr" style="color:var(--text-primary)"></strong>.
+          Abra o e-mail e clique no link para ativar a conta; depois é só fazer login.
+          Não chegou? Confira o spam ou reenvie.
+        </p>
+        <button id="confirm-resend-btn" type="button" class="btn btn-primary btn-block" onclick="doResendConfirm()">Reenviar e-mail</button>
+        <div style="text-align:center;margin-top:.875rem">
+          <button class="auth-link" type="button" onclick="hideConfirmEmailPanel()"><span data-icon="arrow-left"></span> Voltar ao login</button>
+        </div>
+      </div>
+
       <div id="auth-slow-msg" style="display:none;text-align:center;font-size:.82rem;color:var(--text-muted);margin-top:.875rem">
         <span data-icon="loader-circle" data-icon-class="ico-spin"></span> Conectando ao servidor, aguarde…
       </div>
       <div id="auth-msg" class="msg"></div>
+      <div id="login-resend" style="display:none;text-align:center;margin-top:.5rem">
+        <button class="auth-link" type="button" onclick="showConfirmEmailPanel(document.getElementById('l-email').value.trim(), true)">Reenviar e-mail de confirmação</button>
+      </div>
     </div>
   </div>
 </div>
@@ -3680,6 +3701,7 @@ let historyCtx = null
 let navGen = 0        // incremented on every navigation; render fns bail if stale
 let currentView = null, currentViewOpts = {}
 let booted = false    // prevents double-boot when onAuthStateChange fires SIGNED_IN
+let _signupInProgress = false   // V01: boot() disparado pelo próprio signUp não acusa "perfil não encontrado"
 let _histWorkoutsSnap = null   // B5: treinos lidos pelo Meu Histórico ({ studentId, workouts }); limpo no logout
 let editingWorkoutId = null
 // "Recolher todos" no editor de treino: só visual (classe .open nos cards), nunca vai para o
@@ -4048,9 +4070,18 @@ async function boot() {
     sb.from('profiles').select('*').eq('id', me.id).maybeSingle(),
     detectSchemaColumns()
   ])
-  if (error || !data) { booted = false; showAuthSection(); return }
+  if (error || !data) {
+    booted = false; showAuthSection()
+    // V01: antes voltava calado para o login. Durante o cadastro (confirmação desligada) o
+    // perfil ainda está sendo gravado: aí segue calado, e o doSignup mostra a mensagem dele.
+    if (!_signupInProgress) setMsg(error
+      ? 'Não foi possível carregar seu perfil. Verifique sua conexão e tente novamente.'
+      : 'Sua conta existe, mas o perfil não foi encontrado. Tente entrar de novo em alguns instantes; se continuar, fale com seu personal.')
+    return
+  }
   profile = data
   buildSidebar()
+  _notifySignupOnce()   // V01: aviso de cadastro ao personal no primeiro login do aluno
   document.getElementById('boot-loading').style.display = 'none'
   document.getElementById('auth-section').style.display = 'none'
   document.getElementById('app-section').style.display  = 'block'
@@ -4124,6 +4155,7 @@ function switchTab(t) {
   document.getElementById('login-form').style.display  = t === 'login'  ? 'block' : 'none'
   document.getElementById('signup-form').style.display = t === 'signup' ? 'block' : 'none'
   document.getElementById('forgot-form').style.display = 'none'
+  document.getElementById('confirm-email-panel').style.display = 'none'
   document.querySelector('.auth-tabs').style.display   = ''
   document.getElementById('tab-login').classList.toggle('active',  t === 'login')
   document.getElementById('tab-signup').classList.toggle('active', t === 'signup')
@@ -4216,6 +4248,105 @@ function setMsg(txt, type = 'error') {
   const el = document.getElementById('auth-msg')
   el.textContent = txt
   el.className   = txt ? `msg ${type}` : 'msg'
+  // O link "Reenviar e-mail de confirmação" só vale junto da mensagem que o mostrou.
+  document.getElementById('login-resend').style.display = 'none'
+}
+
+// ── V01: confirmação de e-mail ──
+// Com "Confirm email" ligado, o signUp não devolve sessão: a conta só entra depois do clique
+// no link. Esta tela explica isso e permite reenviar o e-mail (com intervalo de 60 s, para
+// não esbarrar no limite de envio do Supabase).
+const RESEND_COOLDOWN_S = 60
+let _confirmEmail = ''
+let _resendTimer = null
+
+function _emailRedirectTo() { return location.origin + '/' }
+
+function showConfirmEmailPanel(email, sendNow = false) {
+  if (!email) { setMsg('Digite seu e-mail no campo acima para reenviar a confirmação.'); return }
+  _confirmEmail = email
+  document.getElementById('login-form').style.display  = 'none'
+  document.getElementById('signup-form').style.display = 'none'
+  document.getElementById('forgot-form').style.display = 'none'
+  document.querySelector('.auth-tabs').style.display   = 'none'
+  document.getElementById('confirm-email-addr').textContent = email
+  document.getElementById('confirm-email-panel').style.display = 'block'
+  setMsg('')
+  if (sendNow) doResendConfirm()
+  else _startResendCooldown()   // acabou de enviar no cadastro
+}
+
+function hideConfirmEmailPanel() {
+  const email = _confirmEmail
+  switchTab('login')
+  if (email) document.getElementById('l-email').value = email
+}
+
+function _startResendCooldown() {
+  const btn = document.getElementById('confirm-resend-btn')
+  let left = RESEND_COOLDOWN_S
+  clearInterval(_resendTimer)
+  btn.disabled = true
+  btn.textContent = `Reenviar e-mail (${left}s)`
+  _resendTimer = setInterval(() => {
+    left--
+    if (left > 0) { btn.textContent = `Reenviar e-mail (${left}s)`; return }
+    clearInterval(_resendTimer); _resendTimer = null
+    btn.disabled = false; btn.textContent = 'Reenviar e-mail'
+  }, 1000)
+}
+
+async function doResendConfirm() {
+  const btn = document.getElementById('confirm-resend-btn')
+  if (!_confirmEmail || btn.disabled) return
+  btn.disabled = true; btn.textContent = 'Enviando…'
+  let error
+  try {
+    ({ error } = await withSlowFeedback(sb.auth.resend({
+      type: 'signup', email: _confirmEmail, options: { emailRedirectTo: _emailRedirectTo() }
+    })))
+  } catch {
+    error = { message: 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.' }
+  }
+  if (error) {
+    const rate = error.status === 429 || /rate limit|security purposes/i.test(error.message || '')
+    setMsg(rate ? 'Muitos envios em pouco tempo. Aguarde um pouco e tente de novo.' : xlErr(error.message || 'Erro ao reenviar.'))
+  } else {
+    setMsg('E-mail reenviado. Confira sua caixa de entrada e o spam.', 'success')
+  }
+  _startResendCooldown()
+}
+
+// Aviso de cadastro ao personal: sai no primeiro login do aluno (V01), não mais do cadastro,
+// que com a confirmação ligada não tem sessão. A função envia uma vez por conta (marca no
+// banco); a marca local só evita repetir a chamada neste aparelho. Respostas definitivas
+// (200 enviado/já avisado, 403 não é aluno, 409 fora do prazo na versão antiga da função)
+// gravam a marca; falha de rede ou 5xx tenta de novo no próximo login.
+function _notifySignupOnce() {
+  if (profile?.role !== 'student' || profile.signup_notified_at) return
+  const key = 'pp_signup_notify_done_' + profile.id
+  try { if (localStorage.getItem(key)) return } catch {}
+  authHeader().then(auth => fetch(`${SUPA_URL}/functions/v1/notify-new-student`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': auth },
+    body: JSON.stringify({ type: 'new_signup' })
+  })).then(async res => {
+    if (res.status === 200 || res.status === 403 || res.status === 409) {
+      try { localStorage.setItem(key, '1') } catch {}
+    } else {
+      // warn, não error: é tarefa de fundo e tenta de novo no próximo login.
+      const txt = await Promise.resolve().then(() => res.text()).catch(() => '')
+      console.warn('[notify-new-student] new_signup resposta não-OK:', res.status, txt)
+    }
+  }).catch(err => console.warn('[notify-new-student] new_signup falhou (rede):', err))
+}
+
+// Nome de usuário: até 40 caracteres e único (sem diferenciar maiúsculas) no banco.
+const USERNAME_MAX = 40
+function usernameErrMsg(err) {
+  if (err?.code === '23505') return 'Esse nome de usuário já está em uso. Escolha outro.'
+  if (err?.code === '23514') return `O nome de usuário pode ter no máximo ${USERNAME_MAX} caracteres.`
+  return null
 }
 
 async function doLogin(e) {
@@ -4237,7 +4368,12 @@ async function doLogin(e) {
     return
   }
 
-  if (result.error) { setMsg(xlErr(result.error.message)) }   // com erro, a senha fica para corrigir
+  if (result.error) {   // com erro, a senha fica para corrigir
+    setMsg(xlErr(result.error.message))
+    // V01: conta ainda não confirmada: oferece reenviar o link para o e-mail digitado.
+    if (result.error.code === 'email_not_confirmed' || /Email not confirmed/i.test(result.error.message || ''))
+      document.getElementById('login-resend').style.display = 'block'
+  }
   else _clearPasswordFields()
   btn.textContent = 'Entrar'; btn.disabled = false
 }
@@ -4247,72 +4383,94 @@ async function doSignup(e) {
   const btn = document.getElementById('signup-btn')
   btn.textContent = 'Criando conta…'; btn.disabled = true
 
-  const name  = document.getElementById('s-name').value.trim()
-  const email = document.getElementById('s-email').value.trim()
-  const pass  = document.getElementById('s-pass').value
+  const name     = document.getElementById('s-name').value.trim()
+  const username = (document.getElementById('s-username')?.value || '').trim() || null
+  const email    = document.getElementById('s-email').value.trim()
+  const pass     = document.getElementById('s-pass').value
   // Cadastro público cria sempre aluno — o trigger profiles_enforce_role força isso no
   // banco de qualquer forma. Contas de personal são promovidas manualmente pelo admin.
   const role  = 'student'
   // Validado antes do signUp: com erro aqui, a conta nem chega a ser criada.
+  if (name.length > 80) { setMsg('O nome pode ter no máximo 80 caracteres.'); btn.textContent = 'Criar Conta'; btn.disabled = false; return }
+  if (username && username.length > USERNAME_MAX) { setMsg(`O nome de usuário pode ter no máximo ${USERNAME_MAX} caracteres.`); btn.textContent = 'Criar Conta'; btn.disabled = false; return }
   const body    = readBodyData('s-age', 's-height', 's-weight')
   const bodyErr = validateBodyData(body)
   if (bodyErr) { setMsg(bodyErr); btn.textContent = 'Criar Conta'; btn.disabled = false; return }
 
+  // V01: os dados do cadastro vão em options.data (raw_user_meta_data). Com a confirmação de
+  // e-mail ligada não há sessão aqui, e o gatilho on_auth_user_created do banco cria profiles
+  // (sempre aluno) e student_profiles a partir deles, validando cada campo.
+  // _signupInProgress: com a confirmação desligada, o signUp devolve sessão e dispara o boot()
+  // antes dos inserts abaixo; o boot não deve acusar "perfil não encontrado" nesse intervalo.
   let authResult
+  _signupInProgress = true
   try {
-    authResult = await withSlowFeedback(sb.auth.signUp({ email, password: pass }))
+    authResult = await withSlowFeedback(sb.auth.signUp({
+      email, password: pass,
+      options: {
+        data: { name, username, age: body.age, height_cm: body.height, weight_kg: body.weight },
+        emailRedirectTo: _emailRedirectTo()
+      }
+    }))
   } catch {
+    _signupInProgress = false
     setMsg('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.')
     btn.textContent = 'Criar Conta'; btn.disabled = false
     return
   }
+  try {
+    await _finishSignup(authResult, { name, username, email, role, body })
+  } finally {
+    _signupInProgress = false
+    btn.textContent = 'Criar Conta'; btn.disabled = false
+  }
+}
+
+async function _finishSignup(authResult, { name, username, email, role, body }) {
 
   const { data, error } = authResult
-  if (error) { setMsg(xlErr(error.message)); btn.textContent = 'Criar Conta'; btn.disabled = false; return }
+  if (error) { setMsg(xlErr(error.message)); return }
 
   // Supabase retorna um user ofuscado (identities: []), sem erro, quando o e-mail já existe
   // e "Confirm email" está habilitado — proteção anti-enumeração da própria API.
   if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
     setMsg('Este e-mail já está cadastrado.')
-    btn.textContent = 'Criar Conta'; btn.disabled = false
     return
   }
 
   const userId = data.user?.id
   if (!userId) {
     setMsg('Não foi possível concluir o cadastro. Tente novamente.')
-    btn.textContent = 'Criar Conta'; btn.disabled = false
     return
   }
 
-  const { error: pe } = await sb.from('profiles').insert({ id: userId, name, role, email })
-  if (pe) { setMsg('Conta criada, mas erro ao salvar perfil: ' + pe.message, 'error') }
-  else {
-    // Depois do profiles (FK). Se falhar, a conta segue válida: a janela "Complete seu
-    // perfil" do login cobra os dados de novo.
-    const { error: spErr } = await sb.from('student_profiles').insert({
-      student_id: userId, age: body.age, height_cm: body.height, weight_kg: body.weight,
-      updated_at: new Date().toISOString()
-    })
-    if (spErr) console.error('[doSignup] student_profiles falhou:', spErr.message)
-    // Fire-and-forget: avisa o personal padrão que um novo aluno se cadastrou,
-    // antes mesmo de qualquer vínculo. A sessão do signUp já está ativa aqui,
-    // então authHeader() tem um token válido do próprio aluno recém-criado.
-    if (role === 'student') {
-      authHeader().then(auth => fetch(`${SUPA_URL}/functions/v1/notify-new-student`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': auth },
-        body: JSON.stringify({ type: 'new_signup' })
-      }).then(async res => {
-        if (!res.ok) console.error('[notify-new-student] new_signup resposta não-OK:', res.status, await res.text().catch(() => ''))
-      })).catch(err => console.error('[notify-new-student] new_signup falhou (rede):', err))
-    }
-
+  // Confirmação ligada: sem sessão, nada é gravado pelo app (o gatilho do banco já criou o
+  // perfil). Mostra a tela "confirme seu e-mail", com reenvio.
+  if (!data.session) {
     document.getElementById('signup-form').reset()
-    switchTab('login')
-    setMsg('Conta criada com sucesso! Faça login para continuar.', 'success')
+    showConfirmEmailPanel(email)
+    return
   }
-  btn.textContent = 'Criar Conta'; btn.disabled = false
+
+  // Confirmação desligada (transição): com sessão, o app grava como antes. Depois da
+  // migration V01 o gatilho já criou as duas linhas: o insert devolve 23505 (duplicado),
+  // que é ignorado. O aviso ao personal NÃO sai daqui: sai no primeiro login (_notifySignupOnce).
+  const { error: pe } = await sb.from('profiles').insert({ id: userId, name, role, email, username })
+  if (pe && pe.code !== '23505') {
+    setMsg('Conta criada, mas erro ao salvar perfil: ' + (usernameErrMsg(pe) || pe.message), 'error')
+    return
+  }
+  // Depois do profiles (FK). Se falhar, a conta segue válida: a janela "Complete seu
+  // perfil" do login cobra os dados de novo.
+  const { error: spErr } = await sb.from('student_profiles').insert({
+    student_id: userId, age: body.age, height_cm: body.height, weight_kg: body.weight,
+    updated_at: new Date().toISOString()
+  })
+  if (spErr && spErr.code !== '23505') console.error('[doSignup] student_profiles falhou:', spErr.message)
+
+  document.getElementById('signup-form').reset()
+  switchTab('login')
+  setMsg('Conta criada com sucesso! Faça login para continuar.', 'success')
 }
 
 // "Sair da conta" explícito: apaga os snapshots locais (têm nome de aluno, treino e séries)
@@ -4363,7 +4521,7 @@ function toggleTheme() {
 
 function xlErr(m) {
   if (m.includes('Invalid login credentials')) return 'E-mail ou senha incorretos.'
-  if (m.includes('Email not confirmed'))        return 'Confirme seu e-mail antes de fazer login.'
+  if (m.includes('Email not confirmed'))        return 'Seu e-mail ainda não foi confirmado. Abra o link que enviamos no cadastro (confira o spam) ou reenvie abaixo.'
   if (m.includes('User already registered'))    return 'Este e-mail já está cadastrado.'
   if (m.includes('Password should be at least')) return 'A senha deve ter pelo menos 6 caracteres.'
   return m
@@ -7883,7 +8041,7 @@ async function renderProfile() {
           </div>
           <div class="form-group" style="margin-bottom:1rem">
             <label>Nome de usuário</label>
-            <input id="prof-username" type="text" class="form-control" placeholder="Ex: caio_fit, João Musculação…" value="${escHtml(profile.username || '')}">
+            <input id="prof-username" type="text" class="form-control" maxlength="40" placeholder="Ex: caio_fit, João Musculação…" value="${escHtml(profile.username || '')}">
             <div style="font-size:.75rem;color:var(--text-muted);margin-top:.3rem">Aparece para o seu personal no lugar do nome completo. Deixe em branco para usar o nome completo.</div>
           </div>
           <div class="form-grid">
@@ -7918,6 +8076,7 @@ async function saveProfile(e) {
   const { age, height, weight } = readBodyData('prof-age', 'prof-height', 'prof-weight')
   const bodyErr  = validateBodyData({ age, height, weight })
   if (bodyErr) { toast(bodyErr, 'error'); return }
+  if (username && username.length > USERNAME_MAX) { toast(`O nome de usuário pode ter no máximo ${USERNAME_MAX} caracteres.`, 'error'); return }
   btn.textContent = 'Salvando…'; btn.disabled = true
   try {
     const [spRes, profRes] = await Promise.all([
@@ -7933,7 +8092,7 @@ async function saveProfile(e) {
     _setBodyDataSnooze(profile.id, null)
     toast('Perfil salvo com sucesso!', 'success')
   } catch (err) {
-    toast('Erro ao salvar perfil: ' + err.message, 'error')
+    toast(usernameErrMsg(err) || ('Erro ao salvar perfil: ' + err.message), 'error')
   }
   btn.textContent = 'Salvar'; btn.disabled = false
 }
@@ -8064,7 +8223,7 @@ async function renderPersonalProfile() {
         <form onsubmit="savePersonalProfile(event)">
           <div class="form-group" style="margin-bottom:1rem">
             <label>Nome de usuário</label>
-            <input id="personal-prof-username" type="text" class="form-control" placeholder="Ex: prof_joao, Mestre Fitness…" value="${escHtml(profile.username || '')}">
+            <input id="personal-prof-username" type="text" class="form-control" maxlength="40" placeholder="Ex: prof_joao, Mestre Fitness…" value="${escHtml(profile.username || '')}">
             <div style="font-size:.75rem;color:var(--text-muted);margin-top:.3rem">Aparece para seus alunos no lugar do nome completo. Deixe em branco para usar o nome completo.</div>
           </div>
           <div class="form-group" style="margin-bottom:1rem">
@@ -8094,6 +8253,7 @@ async function savePersonalProfile(e) {
   if (weight !== null && (!Number.isFinite(weight) || weight < 1 || weight > 500)) {
     toast('Informe seu peso em kg (entre 1 e 500) ou deixe em branco.', 'error'); return
   }
+  if (username && username.length > USERNAME_MAX) { toast(`O nome de usuário pode ter no máximo ${USERNAME_MAX} caracteres.`, 'error'); return }
   btn.textContent = 'Salvando…'; btn.disabled = true
   try {
     // Só o peso: upsert com essas colunas não mexe em idade/altura. Sem peso e sem linha,
@@ -8111,7 +8271,7 @@ async function savePersonalProfile(e) {
     profile.username = username
     toast('Perfil salvo com sucesso!', 'success')
   } catch (err) {
-    toast('Erro ao salvar perfil: ' + err.message, 'error')
+    toast(usernameErrMsg(err) || ('Erro ao salvar perfil: ' + err.message), 'error')
   }
   btn.textContent = 'Salvar'; btn.disabled = false
 }

@@ -8,7 +8,6 @@ const corsHeaders = {
 
 const APP_URL   = 'https://personal-trainer-app-ten.vercel.app'
 const FROM      = 'PersonalPro <aviso@notificacoes.drluangalvao.com.br>'
-const RECENT_MS = 10 * 60 * 1000   // new_signup: conta criada há até 10 min
 const UUID_RE   = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL_RE  = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,24}$/i
 
@@ -90,15 +89,20 @@ serve(async (req) => {
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
     // ── Modo new_signup: aviso de cadastro, antes de qualquer vínculo ──────────────
-    // Só o próprio aluno recém-criado, uma vez por conta. Nome e e-mail vêm do perfil
-    // no banco; student_name/student_email do corpo são ignorados.
+    // Só o próprio aluno, uma vez por conta. Nome e e-mail vêm do perfil no banco;
+    // student_name/student_email do corpo são ignorados.
+    // V01: o app chama no primeiro login do aluno (com a confirmação de e-mail, o cadastro
+    // não tem sessão, e o login pode vir horas depois). A regra "conta criada há até 10 min"
+    // saiu: vale "ainda não avisado", pela marca profiles.signup_notified_at, gravada de
+    // forma atômica pela RPC signup_notify_claim (só a service role executa). Contas
+    // anteriores à migration V01 o claim recusa, então elas não disparam aviso.
     if (body?.type === 'new_signup') {
+      if (!user.email_confirmed_at) return json(403, { error: 'not_confirmed' })
       const { data: me } = await sb.from('profiles')
-        .select('id, name, email, role, created_at').eq('id', user.id).maybeSingle()
+        .select('id, name, email, role').eq('id', user.id).maybeSingle()
       if (!me || me.role !== 'student') return json(403, { error: 'forbidden' })
-      if (Date.now() - new Date(me.created_at).getTime() > RECENT_MS) return json(409, { error: 'not_recent' })
 
-      // Destinatário antes de tudo: falta de configuração não consome o envio único, e uma
+      // Destinatário antes do claim: falta de configuração não consome o envio único, e uma
       // conta já avisada (skipped) só responde 200 se o secret existe e aponta para um
       // personal — isso permite conferir a configuração sem enviar e-mail.
       const recipientEmail = (Deno.env.get(SIGNUP_RECIPIENT_ENV) || '').trim().toLowerCase()
@@ -107,17 +111,15 @@ serve(async (req) => {
         .select('id, name, email').ilike('email', recipientEmail).eq('role', 'personal').maybeSingle()
       if (!recipient?.email) { console.error(`[${TAG}] new_signup: personal destinatário não encontrado`); return json(503, { error: 'not_configured' }) }
 
+      // Conta já avisada pela versão anterior (marca em app_metadata, antes do V01).
       if (user.app_metadata?.signup_notified_at) return json(200, { ok: true, skipped: true })
 
-      // Uma vez por conta: marca em app_metadata (só a service role altera) ANTES de enviar,
-      // assim chamadas repetidas não reenviam; se o envio falhar, desfaz a marca. Uma corrida de
-      // 2 chamadas simultâneas ainda poderia passar as duas — aceitável aqui (só o próprio
-      // aluno, na janela de 10 min).
-      const baseMeta = { ...(user.app_metadata || {}) }
-      const { error: markErr } = await sb.auth.admin.updateUserById(user.id, {
-        app_metadata: { ...baseMeta, signup_notified_at: new Date().toISOString() },
-      })
-      if (markErr) { console.error(`[${TAG}] new_signup: falha ao marcar`, { user_id: user.id }); return json(500, { error: 'internal_error' }) }
+      // Uma vez por conta: o claim grava a marca ANTES de enviar (UPDATE ... WHERE marca nula,
+      // atômico: duas chamadas simultâneas não passam as duas); se o envio falhar, a marca é
+      // desfeita (signup_notify_release) para permitir nova tentativa no próximo login.
+      const { data: claimed, error: claimErr } = await sb.rpc('signup_notify_claim', { p_student_id: user.id })
+      if (claimErr) { console.error(`[${TAG}] new_signup: falha no claim`, { user_id: user.id, code: claimErr.code }); return json(500, { error: 'internal_error' }) }
+      if (claimed !== true) return json(200, { ok: true, skipped: true })
 
       const displayName = me.name || 'Aluno'
       const html = emailShell('#567FFF', '#4ADE80', '🆕', 'Novo aluno se cadastrou no app', '#4ADE80', `
@@ -135,8 +137,9 @@ serve(async (req) => {
 
       const emailId = await sendEmail(recipient.email, 'Novo cadastro no PersonalPro', html, TAG)
       if (!emailId) {
-        // Desfaz a marca (null conta como "não enviado") para permitir nova tentativa
-        await sb.auth.admin.updateUserById(user.id, { app_metadata: { ...baseMeta, signup_notified_at: null } })
+        // Desfaz a marca para permitir nova tentativa
+        const { error: relErr } = await sb.rpc('signup_notify_release', { p_student_id: user.id })
+        if (relErr) console.error(`[${TAG}] new_signup: falha ao desfazer a marca`, { user_id: user.id, code: relErr.code })
         return json(502, { error: 'email_failed' })
       }
 
