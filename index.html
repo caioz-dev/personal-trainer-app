@@ -3467,6 +3467,7 @@
         <button type="button" class="btn btn-outline btn-sm" onclick="closeWorkoutImportModal()">Cancelar</button>
         <button type="button" id="wi-apply-btn" class="btn btn-primary btn-sm" onclick="wiApplyImport()">Preencher formulário</button>
       </div>
+      <div id="wi-apply-hint" style="display:none;font-size:.75rem;color:var(--text-muted);text-align:right;margin-top:.4rem">Preenche só um treino, sem criar rotina.</div>
     </div>
   </div>
 </div>
@@ -10514,6 +10515,16 @@ function _renderWiReview() {
         <button type="button" class="btn btn-sm btn-outline" onclick="_wiIgnoredToEx(${gi})">${icon('plus')} Incluir como exercício</button></div>`).join('')}
     </section>` : ''}`
   document.getElementById('wi-apply-btn').disabled = !total
+  _wiSyncApplyEmphasis(!!body.querySelector('.wi-rt'))
+}
+
+// PDF de rotina (painel "Criar como rotina" visível): "Criar rotina…" é a ação principal e
+// "Preencher formulário" vira secundário, com o aviso. Sem o painel, tudo como antes.
+function _wiSyncApplyEmphasis(routineMode) {
+  const apply = document.getElementById('wi-apply-btn')
+  const hint  = document.getElementById('wi-apply-hint')
+  if (apply) { apply.classList.toggle('btn-primary', !routineMode); apply.classList.toggle('btn-outline', routineMode) }
+  if (hint) hint.style.display = routineMode ? '' : 'none'
 }
 
 // ── Criar rotina a partir da importação ──
@@ -10557,7 +10568,7 @@ function _wiRoutinePanelHTML(workouts) {
           <select class="form-control" id="wi-rt-student" ${locked ? 'disabled' : ''}
                   onchange="_wiState && (_wiState.routineStudentId = this.value)">${opts}</select></label>
       </div>
-      <button type="button" class="btn btn-outline btn-sm" style="margin-top:.6rem" onclick="wiCreateRoutine()" ${ready ? '' : 'disabled'}>
+      <button type="button" class="btn btn-primary btn-sm" style="margin-top:.6rem" onclick="wiCreateRoutine()" ${ready ? '' : 'disabled'}>
         ${icon('repeat')} Criar rotina com ${ready} treino${ready === 1 ? '' : 's'}…</button>
     </section>`
 }
@@ -10707,7 +10718,9 @@ function wiDiscardQueue() {
 }
 
 // Chamado pelo saveWorkout depois de criar um treino: abre o próximo da fila, se houver.
-async function _wiOpenNextQueued(studentId) {
+// prev = { date, endDate } do treino recém-salvo: o próximo herda início e fim (o setupWorkoutForm
+// volta o início para hoje e zera o fim; fora da fila isso continua igual).
+async function _wiOpenNextQueued(studentId, prev = {}) {
   const next = _wiQueue?.items?.shift()
   if (!next) { _wiQueue = null; return false }
   if (!_wiQueue.items.length) _wiQueue = null
@@ -10720,7 +10733,9 @@ async function _wiOpenNextQueued(studentId) {
     sel.value = studentId
     onWfStudentChange()
   }
-  _wiFillForm(next)
+  if (prev.date) document.getElementById('wf-date').value = prev.date
+  document.getElementById('wf-end-date').value = prev.endDate || ''
+  _wiFillForm(next)   // depois das datas: o rascunho local já sai com elas
   _wiSyncQueueNote()
   toast(`"${next.title || 'Próximo treino'}" pronto: revise e salve.`, 'info')
   return true
@@ -12024,7 +12039,7 @@ async function saveWorkout(e) {
       })).catch(err => console.warn('[notify-new-workout] falhou silenciosamente:', err))
 
       clearWorkoutFormState()
-      if (_wiQueue?.items?.length) _wiOpenNextQueued(studentId)   // próximo treino importado
+      if (_wiQueue?.items?.length) _wiOpenNextQueued(studentId, { date, endDate })   // próximo treino importado
       else _redirectAfterWorkoutForm(false)
     }
   } catch (err) {
