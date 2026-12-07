@@ -5646,6 +5646,15 @@ async function _cascadeDeleteWorkout(workoutId) {
   if (!owner) return 'Treino não encontrado.'
   if (!canEditWorkout(owner)) return NO_EDIT_PERMISSION_MSG
 
+  // S07: exclusão atômica no banco (RPC delete_workout: avaliações, execuções, exercícios e o
+  // treino numa transação só, conferindo auth.uid() e o criador). Só se a função ainda não
+  // existir (migration seguranca-db2 não aplicada: PGRST202) segue a exclusão em etapas abaixo.
+  const { error: rpcErr } = await sb.rpc('delete_workout', { p_workout_id: workoutId })
+  if (!rpcErr) return null
+  if (rpcErr.code === '42501') return NO_EDIT_PERMISSION_MSG
+  if (rpcErr.code === 'P0002') return 'Treino não encontrado.'
+  if (rpcErr.code !== 'PGRST202') return 'Erro ao excluir treino: ' + rpcErr.message
+
   // Etapa 1: busca exerciseIds, apaga avaliações e apaga execuções por workout_id — as três
   // são independentes entre si (tabelas/filtros diferentes), então rodam em paralelo em vez
   // de uma esperando a outra.
