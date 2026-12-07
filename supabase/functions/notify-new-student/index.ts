@@ -12,7 +12,7 @@ const UUID_RE   = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 const EMAIL_RE  = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,24}$/i
 
 // B13: o personal que recebe o aviso de cadastro vem de secret, não do código.
-// Ex.: supabase secrets set SIGNUP_NOTIFY_PERSONAL_EMAIL=luangalvaoef@gmail.com
+// Ex.: supabase secrets set SIGNUP_NOTIFY_PERSONAL_EMAIL=personal@exemplo.com
 const SIGNUP_RECIPIENT_ENV = 'SIGNUP_NOTIFY_PERSONAL_EMAIL'
 
 function json(status: number, body: Record<string, unknown>) {
