@@ -17673,6 +17673,11 @@ async function finishAndCloseComparison() {
     if (btn) { btn.disabled = false; btn.textContent = 'Fechar' }
   }
   dismissComparison()
+  // Meu Histórico atrás do overlay foi montado antes do treino: recarrega para a sessão nova
+  // (execuções e autoavaliação, já gravadas acima) aparecer em "Sessões realizadas" sem F5.
+  // navGen: se o aluno trocar de tela no meio, renderHistory aborta sozinho.
+  if (profile?.role === 'student' && currentView === 'history')
+    renderHistory(profile.id, navGen)
 }
 
 function dismissComparison() {
