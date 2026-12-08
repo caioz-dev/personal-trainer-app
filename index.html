@@ -5391,13 +5391,13 @@ async function renderDetail(studentId, studentName, gen = 0) {
   body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
 
   try {
-    const workouts = await fetchWorkouts(studentId)
+    const [workouts, doneCount] = await Promise.all([fetchWorkouts(studentId), studentDoneSessions(studentId)])
     window._workoutsCache = window._workoutsCache || {}
     workouts.forEach(w => { window._workoutsCache[w.id] = w })
     if (gen && navGen !== gen) return
     body.innerHTML = `
       <button class="back-btn" onclick="navigateTo('students')">${icon('arrow-left')} Voltar para Alunos</button>
-      ${historyHTML(workouts, studentName)}`
+      ${historyHTML(workouts, studentName, 'evo-chart', '', {}, null, doneCount)}`
     if (workouts.length) initChart('evo-chart', [...workouts].reverse())
     bindWorkoutRowClicks(body)
   } catch (err) {
@@ -5445,6 +5445,7 @@ async function renderHistory(studentId, gen = 0) {
     window._workoutsCache = window._workoutsCache || {}
     workouts.forEach(w => { window._workoutsCache[w.id] = w })
     _histWorkoutsSnap = { studentId, workouts }
+    const doneCount = isStudentView ? await studentDoneSessions(studentId, execRes) : undefined
     if (gen && navGen !== gen) return
 
     const routineNameById = {}
@@ -5515,7 +5516,7 @@ async function renderHistory(studentId, gen = 0) {
       }
     }
     const histSections = isStudentView && HIST_SECTIONS_IN_MY_HISTORY
-    body.innerHTML = personalCardHTML + bannerHTML + historyHTML(workouts, profile.name, 'evo-chart', routinesCardsHTML, routineNameById, histSections ? studentId : null)
+    body.innerHTML = personalCardHTML + bannerHTML + historyHTML(workouts, profile.name, 'evo-chart', routinesCardsHTML, routineNameById, histSections ? studentId : null, doneCount)
       + (isStudentView ? studentExecSectionHTML(studentId, execRes, reviewsRes, histSections) : '')
     if (workouts.length) initChart('evo-chart', [...workouts].reverse())
     bindWorkoutRowClicks(body)
@@ -5586,10 +5587,37 @@ function studentExecSectionHTML(studentId, execRes, reviewsRes, sectioned = fals
     </div>`
 }
 
+// "Treinos realizados" (Meu Histórico do aluno e detalhe do aluno do personal) = sessões
+// concluídas, com a mesma regra do Relatórios (buildStudentReport): sessão com ao menos 1 série
+// com valor; retroativo sem session_id = 1 por dia; "Não executado" fora.
+// execRes: as execuções que o Meu Histórico já busca; se vieram no limite de linhas do PostgREST,
+// busca tudo paginado para não contar a menos. undefined (detalhe do personal): busca tudo
+// paginado. Falha: null (o card mostra "—").
+async function studentDoneSessions(studentId, execRes) {
+  if (execRes === undefined) {
+    try { return buildStudentReport(await fetchReportExecutions([studentId], { from: '2000-01-01' }), null).sessions }
+    catch { return null }
+  }
+  if (!execRes || execRes.error) return null
+  let rows = execRes.data || []
+  if (rows.length >= PAGE_ROWS) {
+    try { rows = await fetchReportExecutions([studentId], { from: '2000-01-01' }) }
+    catch { return null }
+  }
+  return buildStudentReport(rows, null).sessions
+}
+
 // sectionsFor: id do aluno quando o card da tabela vira a seção recolhível "Treinos prescritos"
 // (Meu Histórico com HIST_SECTIONS_IN_MY_HISTORY); null mantém o card "Histórico de Treinos".
-function historyHTML(ws, name, canvasId = 'evo-chart', routinesCardsHTML = '', routineNameById = {}, sectionsFor = null) {
-  if (!ws.length) return `<div class="empty-state">
+// doneCount: número = sessões concluídas do aluno (studentDoneSessions); null = não deu para
+// contar ("—"); undefined = conta os treinos prescritos (só se algum chamador não passar).
+function historyHTML(ws, name, canvasId = 'evo-chart', routinesCardsHTML = '', routineNameById = {}, sectionsFor = null, doneCount = undefined) {
+  if (!ws.length) return profile?.role === 'student'
+    ? `<div class="empty-state">
+    <div class="empty-icon">${icon('dumbbell')}</div>
+    <p>Seu personal ainda não registrou treinos para você.<br>
+    O primeiro treino aparece aqui assim que for cadastrado.</p></div>`
+    : `<div class="empty-state">
     <div class="empty-icon">${icon('dumbbell')}</div>
     <p>Nenhum treino registrado ainda para ${escHtml(name)}.<br>
     Use "Novo Treino" para registrar o primeiro!</p></div>`
@@ -5738,7 +5766,7 @@ function historyHTML(ws, name, canvasId = 'evo-chart', routinesCardsHTML = '', r
     <div class="section-label reveal">Histórico de Treinos — ${escHtml(name)}</div>
     <div class="stats-grid reveal-stagger">
       <div class="stat-card stagger-item" style="--stagger-index:0">
-        <div class="stat-value">${ws.length}</div>
+        <div class="stat-value">${doneCount === undefined ? ws.length : doneCount === null ? '—' : doneCount}</div>
         <div class="stat-label">Treinos realizados</div>
       </div>
       <div class="stat-card stagger-item" style="--stagger-index:1;border-left-color:var(--success)">
