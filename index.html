@@ -2743,7 +2743,30 @@
       .wpdf-desc { margin-top: 1.5mm; font-size: 12pt; font-style: italic; border-left: 2px solid #999; padding-left: 2mm; }
       .wpdf-empty { font-style: italic; }
       .wpdf-foot { margin-top: 4mm; padding-top: 2mm; border-top: 1px solid #999; font-size: 10pt; color: #444 !important; }
+      /* Relatórios: mesma folha, com tabelas */
+      .wpdf-stats { display: flex; flex-wrap: wrap; gap: 2mm 6mm; margin: 2mm 0 3mm; font-size: 12pt; }
+      .wpdf-stats b { font-weight: 800; }
+      .wpdf-table { width: 100%; border-collapse: collapse; font-size: 10.5pt; margin: 1mm 0 3mm; }
+      .wpdf-table th, .wpdf-table td { text-align: left; padding: 1.2mm 1.5mm; border-bottom: 1px solid #999; vertical-align: top; }
+      .wpdf-table th { font-size: 9pt; text-transform: uppercase; letter-spacing: .03em; border-bottom: 1.5px solid #111; }
+      .wpdf-table tr { break-inside: avoid; page-break-inside: avoid; }
+      .wpdf-note { font-size: 9.5pt; color: #444 !important; margin: 1mm 0 2mm; }
     }
+    /* ---- RELATÓRIOS (personal) ---- */
+    .rep-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .75rem 1rem; align-items: end; }
+    .rep-form .form-group { margin: 0; }
+    .rep-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; margin: 0 0 1rem; }
+    .rep-title { font-size: 1.05rem; font-weight: 800; color: var(--text-primary); }
+    .rep-period { font-size: .82rem; color: var(--text-muted); }
+    .rep-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .rep-hint { color: var(--text-muted); font-size: .85rem; }
+    .rep-note { font-size: .76rem; color: var(--text-muted); margin: .75rem 0 0; }
+    .rep-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--text-primary); cursor: pointer; text-align: left; }
+    .rep-link:hover, .rep-link:focus-visible { text-decoration: underline; }
+    .rep-sub { display: block; font-size: .72rem; color: var(--text-muted); }
+    .rep-table td:first-child { min-width: 9rem; }
+    .rep-sec { margin: 1.25rem 0 .5rem; }
+    @media (max-width: 640px) { .rep-form { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -3043,6 +3066,11 @@
         <!-- VIEW: Dashboard de Progresso -->
         <div id="view-progress" class="view" style="display:none">
           <div id="progress-body"></div>
+        </div>
+
+        <!-- VIEW: Relatórios (personal) -->
+        <div id="view-reports" class="view" style="display:none">
+          <div id="reports-body"></div>
         </div>
 
         <!-- VIEW: Guarda de dados (personal) -->
@@ -3623,6 +3651,7 @@ const ICONS = {
   'dumbbell': '<path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/>',
   'eye': '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   'file-down': '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
+  'file-bar-chart': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 18v-2"/><path d="M12 18v-4"/><path d="M16 18v-6"/>',
   'folder': '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   'folder-input': '<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>',
   'folder-plus': '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
@@ -4539,7 +4568,7 @@ function buildSidebar() {
   badge.className   = `role-badge ${isP ? 'role-personal' : 'role-student'}`
 
   const items = isP
-    ? [['students','users','Alunos'],['my-workout','dumbbell','Meu Treino'],['templates','clipboard-list','Modelos de Treino'],['progress','trending-up','Progresso dos Alunos'],['renewals','refresh-cw','Renovação de Treinos'],['retention','lock-keyhole','Guarda de dados'],['personal-profile','user-round','Meu Perfil']]
+    ? [['students','users','Alunos'],['my-workout','dumbbell','Meu Treino'],['templates','clipboard-list','Modelos de Treino'],['progress','trending-up','Progresso dos Alunos'],['reports','file-bar-chart','Relatórios'],['renewals','refresh-cw','Renovação de Treinos'],['retention','lock-keyhole','Guarda de dados'],['personal-profile','user-round','Meu Perfil']]
     : [['history','chart-column','Meu Histórico'],['assessments','heart-pulse','Avaliações e exames'],['profile','user-round','Meu Perfil'],['calculator','calculator','Calculadora'],['progress','trending-up','Progresso']]
 
   document.getElementById('nav-list').innerHTML = items.map(([id, iconName, label]) => `
@@ -4636,7 +4665,7 @@ const VIEW_TITLES = {
   progress: 'Dashboard de Progresso', profile: 'Meu Perfil', 'personal-profile': 'Meu Perfil',
   'student-sheet': 'Ficha do Aluno', 'routine-detail': 'Rotina', renewals: 'Renovação de Treinos',
   templates: 'Modelos de Treino', 'template-editor': 'Modelo de Treino',
-  assessments: 'Avaliações e exames', retention: 'Guarda de dados'
+  assessments: 'Avaliações e exames', retention: 'Guarda de dados', reports: 'Relatórios'
 }
 
 async function navigateTo(view, opts = {}) {
@@ -4644,6 +4673,7 @@ async function navigateTo(view, opts = {}) {
   if ((view === 'templates' || view === 'template-editor') && profile?.role !== 'personal') return
   if (view === 'assessments' && profile?.role !== 'student') return
   if (view === 'retention' && profile?.role !== 'personal') return
+  if (view === 'reports' && profile?.role !== 'personal') return
 
   // Saindo do editor de modelo (inclusive para abri-lo de novo): as linhas de exercício
   // voltam a ser as do formulário de treino. Antes de qualquer setup de outra tela.
@@ -4703,6 +4733,7 @@ async function navigateTo(view, opts = {}) {
     else if (view === 'assessments')    await renderMyAssessments(gen)
     else if (view === 'retention')      await renderRetention(gen)
     else if (view === 'renewals')       await renderRenewals(gen)
+    else if (view === 'reports')        await renderReports(gen)
     else if (view === 'templates')      await renderTemplates(gen)
     else if (view === 'template-editor') await setupTemplateEditor(opts, gen)
     else if (view === 'profile')        await renderProfile()
@@ -8563,6 +8594,410 @@ async function renderProgress(studentIdOverride) {
         <p>Erro ao carregar dados de progresso.</p>
         <button class="btn btn-outline btn-sm" style="margin-top:.75rem"
                 onclick="renderProgress()">Tentar novamente</button></div>`
+  }
+}
+
+// ─────────────────────────────────────────────
+// RELATÓRIOS (personal)
+// Treinos concluídos, dias treinados e, por exercício, se a carga subiu, caiu ou se manteve
+// (1º x último dia do período em que o exercício apareceu). Só LÊ workout_executions, com a
+// RLS atual (o personal lê as execuções dos alunos vinculados). Nada carrega até o clique em
+// "Gerar relatório"; a lista de alunos é a mesma das outras telas (`students`, sem arquivados).
+// ─────────────────────────────────────────────
+const REPORT_PERIODS = [
+  { days: 7,   label: 'Última semana (7 dias)' },
+  { days: 30,  label: 'Últimos 30 dias' },
+  { days: 180, label: 'Últimos 6 meses (180 dias)' }
+]
+const REPORT_PDF_PAGINA = 'A4'
+let _repGen      = 0      // cada "Gerar relatório" invalida o anterior ainda em andamento
+let _repData     = null   // { mode: 'one'|'all', ids, range, reports: { id: relatório }, generatedAt }
+let _repDetailId = null   // aluno aberto no detalhe (null = tabela de todos)
+
+// @@reports-pure:begin
+// Período em dias corridos terminando hoje (fuso de SP): 7 dias = hoje e os 6 anteriores.
+function reportRange(days, todayStr = localDateStr()) {
+  const n = Math.max(1, parseInt(days) || 7)
+  return { days: n, from: addDaysStr(todayStr, -(n - 1)), to: todayStr }
+}
+
+// O que se compara no exercício: carga (kg), repetições (peso corporal), segundos (por tempo)
+// ou minutos (aeróbico). Exercício "só de hoje" com segundos conta como por tempo.
+function reportExerciseKind(ex) {
+  const we = ex?.workout_exercises || {}
+  if (we.exercise_type === 'aerobico') return 'min'
+  if (isTimedEx(we) || (ex?._dayOnly && ex.seconds_executed != null)) return 's'
+  if (isBodyweightEx(we)) return 'reps'
+  return 'kg'
+}
+const REPORT_KIND_VALUE = {
+  kg:   ex => Number(ex.weight_executed)       || 0,
+  reps: ex => Number(ex.reps_executed)         || 0,
+  s:    ex => Number(ex.seconds_executed)      || 0,
+  min:  ex => Number(ex.duration_executed_min) || 0
+}
+const REPORT_KIND_LABEL = { kg: 'Carga', reps: 'Peso corporal', s: 'Por tempo', min: 'Aeróbico' }
+const REPORT_UNIT       = { kg: 'kg', reps: 'reps', s: 's', min: 'min' }
+const _repRound = v => Math.round(v * 10) / 10
+
+// Relatório de UM aluno. executions: linhas de workout_executions (qualquer ordem);
+// range: { from, to } em YYYY-MM-DD. Regras:
+// - série "Não executado" (tudo nulo) não conta; treino concluído = sessão com ao menos 1
+//   série com valor; retroativo sem session_id = 1 por dia;
+// - exercícios agrupados pelo nome (trocado no meio do período ou "só de hoje" = nome próprio);
+// - por dia vale o maior valor (carga, reps, s ou min); 0 não entra; início = 1º dia com valor,
+//   fim = último; menos de 2 dias com valor = "sem comparação", ou "novo" se o exercício só
+//   aparece no último dia treinado do período (e houve treino antes);
+// - volume = peso × reps da musculação (como no Progresso); aeróbico não entra.
+function buildStudentReport(executions, range) {
+  const rows = []
+  for (const raw of executions || []) {
+    if (!raw?.executed_at || !progressExecHasData(raw)) continue
+    const day = localDateStr(new Date(raw.executed_at))
+    if (range && ((range.from && day < range.from) || (range.to && day > range.to))) continue
+    const ex = progressExecWithDay(progressDayOnly(raw))
+    rows.push({ ex, day, name: String(ex.workout_exercises?.exercise_name || '').trim() })
+  }
+  rows.sort((a, b) => a.ex.executed_at < b.ex.executed_at ? -1 : a.ex.executed_at > b.ex.executed_at ? 1 : 0)
+
+  const sessions = new Set(), days = new Set(), byName = new Map()
+  let volume = 0
+  for (const r of rows) {
+    sessions.add(r.ex.session_id || 'dia:' + r.day)
+    days.add(r.day)
+    const isAero = r.ex.workout_exercises?.exercise_type === 'aerobico'
+    r.v = isAero ? 0 : (Number(r.ex.weight_executed) || 0) * (Number(r.ex.reps_executed) || 0)
+    volume += r.v
+    if (!r.name) continue
+    if (!byName.has(r.name)) byName.set(r.name, [])
+    byName.get(r.name).push(r)
+  }
+  const dayList = [...days].sort()
+  const lastDay = dayList[dayList.length - 1] || null
+
+  const exercises = []
+  for (const [name, list] of byName) {
+    const kind = reportExerciseKind(list[list.length - 1].ex)   // a ocorrência mais recente decide
+    const val  = REPORT_KIND_VALUE[kind]
+    const perDay = new Map()
+    let total = 0, vol = 0
+    for (const r of list) {
+      const x = val(r.ex)
+      if (x > 0) perDay.set(r.day, Math.max(perDay.get(r.day) || 0, x))
+      vol += r.v
+      if (kind !== 'kg') total += x
+    }
+    const vd = [...perDay.keys()].sort()
+    const firstDay = vd[0] || null, endDay = vd[vd.length - 1] || null
+    const start = firstDay ? perDay.get(firstDay) : null
+    const end   = endDay   ? perDay.get(endDay)   : null
+    let status
+    if (vd.length >= 2) status = end > start ? 'up' : end < start ? 'down' : 'same'
+    else status = list[0].day === lastDay && dayList.length > 1 ? 'new' : 'none'
+    exercises.push({ name, kind, status, start, end, firstDay, lastDay: endDay, daysWithData: vd.length,
+                     total: _repRound(kind === 'kg' ? vol : total), volume: _repRound(vol) })
+  }
+  exercises.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  return { sessions: sessions.size, days: dayList.length, volume: _repRound(volume),
+           firstDay: dayList[0] || null, lastDay, exercises }
+}
+
+function reportCounts(rep) {
+  const c = { up: 0, down: 0, same: 0, new: 0, none: 0 }
+  for (const e of rep?.exercises || []) c[e.status]++
+  return c
+}
+const REPORT_STATUS_TEXT = { up: '↑ Subiu', down: '↓ Caiu', same: '= Manteve', new: 'Novo', none: 'Sem comparação' }
+function reportValueText(v, kind) { return v == null ? '—' : `${fmtKg(v)} ${REPORT_UNIT[kind]}` }
+// @@reports-pure:end
+
+function reportStatusHTML(status) {
+  const cls = status === 'up' ? 'badge-up' : status === 'down' ? 'badge-down' : 'badge-same'
+  return `<span class="badge ${cls}">${REPORT_STATUS_TEXT[status] || '—'}</span>`
+}
+
+async function renderReports(gen = 0) {
+  const body = document.getElementById('reports-body')
+  if (!body) return
+  if (profile?.role !== 'personal') { body.innerHTML = ''; return }
+  _repGen++; _repData = null; _repDetailId = null
+  body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
+  try {
+    if (!students.length) await fetchStudents()
+  } catch (err) {
+    if (gen && navGen !== gen) return
+    console.error('[renderReports]', err)
+    body.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('triangle-alert')}</div>
+      <p>Erro ao carregar os alunos.</p>
+      <button class="btn btn-outline btn-sm" style="margin-top:.75rem" onclick="navigateTo('reports')">Tentar novamente</button></div>`
+    return
+  }
+  if (gen && navGen !== gen) return
+  if (!students.length) {
+    body.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('file-bar-chart')}</div>
+      <p>Nenhum aluno vinculado ainda.</p></div>`
+    return
+  }
+  body.innerHTML = `
+    <div class="card reveal" style="margin-bottom:1.25rem">
+      <div class="card-header"><div>
+        <div class="section-label">Relatórios</div>
+        <div class="card-title">${icon('file-bar-chart')} Gerar relatório</div>
+      </div></div>
+      <div class="rep-form">
+        <div class="form-group">
+          <label for="rep-student">Aluno</label>
+          <select class="form-control" id="rep-student">
+            <option value="all">Todos os alunos</option>
+            ${students.map(s => `<option value="${escHtml(s.id)}">${escHtml(displayName(s))}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="rep-period">Período</label>
+          <select class="form-control" id="rep-period">
+            ${REPORT_PERIODS.map(p => `<option value="${p.days}"${p.days === 30 ? ' selected' : ''}>${p.label}</option>`).join('')}
+          </select>
+        </div>
+        <button type="button" class="btn btn-primary" id="rep-generate" onclick="generateReport()">${icon('file-bar-chart')} Gerar relatório</button>
+      </div>
+    </div>
+    <div id="reports-result"><p class="rep-hint">Escolha o aluno e o período e toque em <b>Gerar relatório</b>.</p></div>`
+}
+
+// Execuções dos alunos no período, paginadas (o PostgREST devolve no máximo 1000 linhas por
+// consulta) e em pedaços de 100 ids. workouts!inner() faz a RLS de workouts valer também aqui.
+async function fetchReportExecutions(ids, range) {
+  const cols = 'id, executed_at, session_id, workout_id, student_id, weight_executed, reps_executed, '
+    + 'duration_executed_min, distance_executed_km, speed_executed_kmh'
+    + (_bwColumnsReady ? ', seconds_executed' : '')
+    + (_execNameColReady ? ', exercise_name_executed' : '')
+    + (_execDayColsReady ? ', exercise_id, exercise_type_executed, day_exercise_key' : '')
+    + `, workout_exercises(exercise_name, exercise_type${_bwColumnsReady ? ', bodyweight, measure' : ''}), workouts!inner()`
+  const fromISO = `${range.from}T00:00:00${APP_TZ_OFFSET}`
+  const all = []
+  for (const part of _chunks(ids)) {
+    all.push(...await _fetchAllRows(() => sb.from('workout_executions')
+      .select(cols)
+      .in('student_id', part)
+      .gte('executed_at', fromISO)
+      .order('executed_at', { ascending: true })
+      .order('id', { ascending: true })))
+  }
+  return all
+}
+
+async function generateReport() {
+  if (profile?.role !== 'personal') return
+  const out = document.getElementById('reports-result')
+  if (!out) return
+  const sel  = document.getElementById('rep-student')?.value || 'all'
+  const days = parseInt(document.getElementById('rep-period')?.value) || 30
+  const ids  = sel === 'all' ? students.map(s => s.id) : students.some(s => s.id === sel) ? [sel] : []
+  const myGen = ++_repGen, nav = navGen
+  const stale = () => myGen !== _repGen || nav !== navGen || currentView !== 'reports'
+  _repData = null; _repDetailId = null
+  if (!ids.length) {
+    out.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('users')}</div><p>Nenhum aluno para o relatório.</p></div>`
+    return
+  }
+  const btn = document.getElementById('rep-generate')
+  if (btn) btn.disabled = true
+  out.innerHTML = '<div class="loading"><div class="spinner"></div>Gerando relatório…</div>'
+  const range = reportRange(days)
+  try {
+    const rows = await fetchReportExecutions(ids, range)
+    if (stale()) return
+    const byStudent = {}
+    for (const id of ids) byStudent[id] = []
+    for (const r of rows) if (byStudent[r.student_id]) byStudent[r.student_id].push(r)
+    const reports = {}
+    for (const id of ids) reports[id] = buildStudentReport(byStudent[id], range)
+    _repData = { mode: sel === 'all' ? 'all' : 'one', ids, range, reports, generatedAt: new Date() }
+    _repDetailId = sel === 'all' ? null : sel
+    renderReportResult()
+  } catch (err) {
+    if (stale()) return
+    console.error('[generateReport]', err)
+    out.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('triangle-alert')}</div>
+      <p>Erro ao gerar o relatório.</p>
+      <button class="btn btn-outline btn-sm" style="margin-top:.75rem" onclick="generateReport()">Tentar novamente</button></div>`
+  } finally {
+    if (myGen === _repGen) { const b = document.getElementById('rep-generate'); if (b) b.disabled = false }
+  }
+}
+
+function openReportStudent(id) {
+  if (!_repData?.reports?.[id]) return
+  _repDetailId = id
+  renderReportResult()
+}
+function closeReportStudent() {
+  _repDetailId = null
+  renderReportResult()
+}
+
+function _repPeriodText(range) { return `${fmtDate(range.from)} a ${fmtDate(range.to)}` }
+const _repEmptyHTML = () => `<div class="empty-state"><div class="empty-icon">${icon('calendar')}</div><p>Sem treinos no período.</p></div>`
+
+function renderReportResult() {
+  const out = document.getElementById('reports-result')
+  if (!out || !_repData) return
+  out.innerHTML = _repDetailId ? reportDetailHTML(_repDetailId, _repData) : reportAllHTML(_repData)
+}
+
+function _repHeadHTML(title, sub, extra = '') {
+  return `<div class="rep-head">
+    <div><div class="rep-title">${title}</div><div class="rep-period">${sub}</div></div>
+    <div class="rep-actions">${extra}<button type="button" class="btn btn-outline btn-sm" onclick="exportReportPdf()">${icon('file-down')} Imprimir/PDF</button></div>
+  </div>`
+}
+
+function reportAllHTML(d) {
+  const list = d.ids.map(id => ({ id, name: studentNameOf(id), r: d.reports[id] }))
+  const head = _repHeadHTML('Todos os alunos', `${_repPeriodText(d.range)} · ${list.length} aluno${list.length !== 1 ? 's' : ''}`)
+  if (!list.some(x => x.r.sessions > 0)) return head + _repEmptyHTML()
+  list.sort((a, b) => b.r.sessions - a.r.sessions || a.name.localeCompare(b.name, 'pt-BR'))
+  const rows = list.map(x => {
+    const name = `<button type="button" class="rep-link" data-id="${escHtml(x.id)}" onclick="openReportStudent(this.dataset.id)">${escHtml(x.name)}</button>`
+    if (!x.r.sessions) return `<tr><td>${name}</td><td colspan="6" style="font-style:italic;color:var(--text-muted)">Sem treinos no período</td></tr>`
+    const c = reportCounts(x.r)
+    return `<tr><td>${name}</td><td>${x.r.sessions}</td><td>${x.r.days}</td><td class="vol-cell">${fmtKg(x.r.volume)} kg</td>
+      <td>${c.up ? `<span class="badge badge-up">↑ ${c.up}</span>` : '0'}</td>
+      <td>${c.down ? `<span class="badge badge-down">↓ ${c.down}</span>` : '0'}</td>
+      <td>${c.same ? `<span class="badge badge-same">= ${c.same}</span>` : '0'}</td></tr>`
+  }).join('')
+  return head + `<div class="card" style="padding:0;overflow:hidden"><div class="table-wrap">
+    <table class="rep-table" id="rep-all-table">
+      <thead><tr><th>Aluno</th><th>Treinos concluídos</th><th>Dias treinados</th><th>Volume total</th><th>Subiu</th><th>Caiu</th><th>Manteve</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div></div>
+    <p class="rep-note">Toque no nome para ver o detalhe por exercício.</p>`
+}
+
+function _repExRowsHTML(list, withKind) {
+  return list.map(e => `<tr>
+    <td><b style="color:var(--text-primary)">${escHtml(e.name)}</b>${withKind ? `<span class="rep-sub">${REPORT_KIND_LABEL[e.kind]}</span>` : ''}</td>
+    <td>${reportValueText(e.start, e.kind)}${e.firstDay ? `<span class="rep-sub">${fmtDate(e.firstDay)}</span>` : ''}</td>
+    <td>${e.daysWithData >= 2 ? reportValueText(e.end, e.kind) : '—'}${e.daysWithData >= 2 ? `<span class="rep-sub">${fmtDate(e.lastDay)}</span>` : ''}</td>
+    <td>${reportStatusHTML(e.status)}</td>
+    <td${e.kind === 'kg' ? ' class="vol-cell"' : ''}>${fmtKg(e.total)} ${e.kind === 'kg' ? 'kg' : REPORT_UNIT[e.kind]}</td>
+  </tr>`).join('')
+}
+
+function reportDetailHTML(id, d) {
+  const r = d.reports[id]
+  const back = d.mode === 'all'
+    ? `<button type="button" class="btn btn-outline btn-sm" onclick="closeReportStudent()">${icon('arrow-left')} Todos os alunos</button>` : ''
+  const head = _repHeadHTML(escHtml(studentNameOf(id)), _repPeriodText(d.range), back)
+  if (!r || !r.sessions) return head + _repEmptyHTML()
+  const main  = r.exercises.filter(e => e.kind === 'kg')
+  const other = r.exercises.filter(e => e.kind !== 'kg')
+  const stat = (v, label, color) => `<div class="stat-card"${color ? ` style="border-left-color:${color}"` : ''}>
+    <div class="stat-value">${v}</div><div class="stat-label">${label}</div></div>`
+  return head + `
+    <div class="stats-grid" id="rep-stats">
+      ${stat(r.sessions, 'Treinos concluídos')}
+      ${stat(r.days, 'Dias treinados', 'var(--success)')}
+      ${stat(`${fmtKg(r.volume)} kg`, 'Volume total', 'var(--warning)')}
+    </div>
+    ${main.length ? `<div class="section-label rep-sec">Carga por exercício</div>
+    <div class="card" style="padding:0;overflow:hidden"><div class="table-wrap">
+      <table class="rep-table" id="rep-ex-table">
+        <thead><tr><th>Exercício</th><th>Início</th><th>Fim</th><th>Evolução</th><th>Volume</th></tr></thead>
+        <tbody>${_repExRowsHTML(main, false)}</tbody>
+      </table></div></div>` : ''}
+    ${other.length ? `<div class="section-label rep-sec">Peso corporal, por tempo e aeróbico</div>
+    <div class="card" style="padding:0;overflow:hidden"><div class="table-wrap">
+      <table class="rep-table" id="rep-other-table">
+        <thead><tr><th>Exercício</th><th>Início</th><th>Fim</th><th>Evolução</th><th>Total</th></tr></thead>
+        <tbody>${_repExRowsHTML(other, true)}</tbody>
+      </table></div></div>` : ''}
+    <p class="rep-note">Início e fim: maior valor do primeiro e do último dia em que o exercício teve registro no período
+      (carga em kg; peso corporal em repetições; por tempo em segundos; aeróbico em minutos). Carga 0 e séries não executadas não contam.</p>`
+}
+
+// ── Imprimir/PDF: mesma folha do PDF do treino (#wpdf-root), em A4 ──
+function _repPdfExTable(list, withKind) {
+  return `<table class="wpdf-table"><thead><tr><th>Exercício</th><th>Início</th><th>Fim</th><th>Evolução</th><th>${withKind ? 'Total' : 'Volume'}</th></tr></thead><tbody>${
+    list.map(e => `<tr><td>${escHtml(e.name)}${withKind ? ` (${REPORT_KIND_LABEL[e.kind]})` : ''}</td>
+      <td>${reportValueText(e.start, e.kind)}${e.firstDay ? ` · ${fmtDate(e.firstDay)}` : ''}</td>
+      <td>${e.daysWithData >= 2 ? `${reportValueText(e.end, e.kind)} · ${fmtDate(e.lastDay)}` : '—'}</td>
+      <td>${REPORT_STATUS_TEXT[e.status]}</td>
+      <td>${fmtKg(e.total)} ${e.kind === 'kg' ? 'kg' : REPORT_UNIT[e.kind]}</td></tr>`).join('')
+  }</tbody></table>`
+}
+
+function reportPdfHTML(d, detailId, ctx = {}, marca = PDF_TREINO_MARCA) {
+  const logo = ctx.logoOk
+    ? `<img class="wpdf-logo" src="${escHtml(marca.logo)}" alt="">`
+    : `<div class="wpdf-mono" aria-hidden="true">${escHtml(marca.monograma)}</div>`
+  let meta, content
+  if (detailId) {
+    const r = d.reports[detailId]
+    meta = [['Aluno', studentNameOf(detailId)], ['Período', _repPeriodText(d.range)]]
+    if (!r || !r.sessions) content = '<p class="wpdf-empty">Sem treinos no período.</p>'
+    else {
+      const main = r.exercises.filter(e => e.kind === 'kg'), other = r.exercises.filter(e => e.kind !== 'kg')
+      content = `<div class="wpdf-stats"><span>Treinos concluídos: <b>${r.sessions}</b></span><span>Dias treinados: <b>${r.days}</b></span><span>Volume total: <b>${fmtKg(r.volume)} kg</b></span></div>
+        ${main.length ? `<div class="wpdf-sec">Carga por exercício</div>${_repPdfExTable(main, false)}` : ''}
+        ${other.length ? `<div class="wpdf-sec">Peso corporal, por tempo e aeróbico</div>${_repPdfExTable(other, true)}` : ''}
+        <p class="wpdf-note">Início e fim: maior valor do primeiro e do último dia com registro no período. Carga 0 e séries não executadas não contam.</p>`
+    }
+  } else {
+    const list = d.ids.map(id => ({ name: studentNameOf(id), r: d.reports[id] }))
+      .sort((a, b) => b.r.sessions - a.r.sessions || a.name.localeCompare(b.name, 'pt-BR'))
+    meta = [['Alunos', `Todos (${list.length})`], ['Período', _repPeriodText(d.range)]]
+    content = !list.some(x => x.r.sessions)
+      ? '<p class="wpdf-empty">Sem treinos no período.</p>'
+      : `<table class="wpdf-table"><thead><tr><th>Aluno</th><th>Treinos</th><th>Dias</th><th>Volume</th><th>Subiu</th><th>Caiu</th><th>Manteve</th></tr></thead><tbody>${
+          list.map(x => { const c = reportCounts(x.r)
+            return x.r.sessions
+              ? `<tr><td>${escHtml(x.name)}</td><td>${x.r.sessions}</td><td>${x.r.days}</td><td>${fmtKg(x.r.volume)} kg</td><td>${c.up}</td><td>${c.down}</td><td>${c.same}</td></tr>`
+              : `<tr><td>${escHtml(x.name)}</td><td colspan="6">Sem treinos no período</td></tr>` }).join('')
+        }</tbody></table>`
+  }
+  return `<div class="wpdf-sheet">
+    <header class="wpdf-head">${logo}<div class="wpdf-brand">
+      <div class="wpdf-brand-name">${escHtml(marca.nome)}</div>
+      <div class="wpdf-brand-contact">${escHtml(marca.contato)}</div>
+    </div></header>
+    <h1 class="wpdf-title">Relatório de treinos</h1>
+    <div class="wpdf-meta">${meta.map(([k, v]) => `<div><b>${k}:</b> ${escHtml(v)}</div>`).join('')}</div>
+    ${content}
+    <footer class="wpdf-foot">${escHtml(marca.nome)} · ${escHtml(marca.contato)}${ctx.geradoEm ? `<br>Gerado em ${escHtml(ctx.geradoEm)}` : ''}</footer>
+  </div>`
+}
+
+function reportPdfFileTitle(d, detailId) {
+  const who = detailId ? studentNameOf(detailId) : 'Todos os alunos'
+  return `Relatorio - ${who} - ${fmtDate(d.range.from)} a ${fmtDate(d.range.to)}`
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100)
+}
+
+async function exportReportPdf() {
+  if (_wpdfBusy || !_repData || profile?.role !== 'personal') return
+  _wpdfBusy = true
+  try {
+    const ctx = { geradoEm: new Date().toLocaleDateString('pt-BR'), logoOk: await _wpdfLogoReady() }
+    _wpdfCleanup()
+    const root = document.createElement('div')
+    root.id = 'wpdf-root'
+    root.innerHTML = reportPdfHTML(_repData, _repDetailId, ctx)
+    document.body.appendChild(root)
+    const page = document.createElement('style')
+    page.id = 'wpdf-page'
+    page.textContent = `@page { size: ${REPORT_PDF_PAGINA}; margin: 10mm; }`
+    document.head.appendChild(page)
+    try { await root.querySelector('img.wpdf-logo')?.decode() } catch {}
+    _wpdfPrevTitle = document.title
+    document.title = reportPdfFileTitle(_repData, _repDetailId)
+    window.addEventListener('afterprint', _wpdfAfterPrint, { once: true })
+    window.print()
+  } catch {
+    _wpdfCleanup()
+    toast('Não foi possível gerar o PDF do relatório.', 'error')
+  } finally {
+    _wpdfBusy = false
   }
 }
 
