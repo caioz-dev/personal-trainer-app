@@ -16022,7 +16022,7 @@ function _renderPaCalcRow(r, i) {
     <div class="pa-rv-row" id="pa-rv-row-${i}">
       <span class="pa-rv-label">${escHtml(r.label)}</span>
       <span class="pa-rv-value" id="pa-rv-calc-${i}" style="font-weight:700">${r.value === '' ? '—' : escHtml(r.value)}</span>
-      <span class="pa-rv-unit">${escHtml(r.unit)}</span>
+      <span class="pa-rv-unit">${escHtml(paUnitLabel(r.grp, r.key, r.unit))}</span>
       ${_paInfoHtml(i, _paRowInfo(r))}
     </div>`
 }
