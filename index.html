@@ -2868,6 +2868,8 @@
     .apdf-badge.apdf-neutra { background: #8A94A6; }
     .apdf-badge.apdf-melhor, .apdf-badge.apdf-pior, .apdf-badge.apdf-neutra { color: #fff; }
     .apdf-antes { font-size: 7.5pt; color: var(--apdf-cinza); }
+    .apdf-seta { display: inline-block; width: .62em; height: .8em; vertical-align: -.06em; }
+    .apdf-seta + .apdf-seta { margin-left: -.08em; }
     .apdf-melhor, .apdf-verde { color: var(--infit-verde); font-weight: 600; }
     .apdf-pior, .apdf-laranja { color: var(--infit-laranja); font-weight: 600; }
     .apdf-laranja-claro { color: #B8641C; font-weight: 600; }
@@ -15449,6 +15451,13 @@ function _paPdfZonas(key, sex) {
   return null
 }
 
+// Setas em SVG inline (a Montserrat não tem ↑ ↓ e o navegador troca por uma fonte menor).
+function _paPdfSeta(cima) {
+  return `<svg class="apdf-seta" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 10" aria-hidden="true"><path d="${cima
+    ? 'M4 0L8 4.6H5.3V10H2.7V4.6H0Z' : 'M4 10L8 5.4H5.3V0H2.7V5.4H0Z'}" fill="currentColor"/></svg>`
+}
+// Texto com ↑ / ↓: as setas viram SVG, o resto é escapado.
+const _paPdfComSetas = t => String(t).split(/([↑↓])/).map(x => x === '↑' ? _paPdfSeta(true) : x === '↓' ? _paPdfSeta(false) : escHtml(x)).join('')
 const _paPdfCorEstado = e => e === 'melhor' ? 'apdf-melhor' : e === 'atencao' || e === 'pior' ? 'apdf-pior' : 'apdf-neutra'
 // Selo de variação: seta e delta (verde melhorou, laranja piorou, cinza neutro/manteve).
 function _paPdfBadge(delta, unit, estado) {
@@ -15456,11 +15465,11 @@ function _paPdfBadge(delta, unit, estado) {
   const u = _paPdfUnidade(unit)
   const igual = estado === 'manteve' || estado === 'igual'
   const txt = igual ? '= manteve' : `${delta > 0 ? '↑' : '↓'} ${paFmt(Math.abs(delta), _paPdfCasas(unit))}${u ? ' ' + u : ''}`
-  return `<span class="apdf-badge ${_paPdfCorEstado(estado)}">${escHtml(txt)}</span>`
+  return `<span class="apdf-badge ${_paPdfCorEstado(estado)}" title="${escHtml(txt)}">${_paPdfComSetas(txt)}</span>`
 }
 
 function _paPdfSeloHtml(s) {
-  return `<span class="apdf-selo apdf-selo-${escHtml(s.id)}">${escHtml(s.simbolo)} ${escHtml(s.texto)}</span>`
+  return `<span class="apdf-selo apdf-selo-${escHtml(s.id)}" title="${escHtml(s.simbolo + ' ' + s.texto)}">${_paPdfComSetas(s.simbolo)} ${escHtml(s.texto)}</span>`
 }
 
 // Cartão: rótulo, valor grande, selo de variação e "antes X".

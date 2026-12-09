@@ -582,8 +582,12 @@ t('2c rikli: bloco "N de M", caminhada de 6 min e situacao', () => {
   const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(m)), {})
   assert.ok(h.includes('<b>1</b><span>de 2 testes já está na referência para a idade</span>'))
   assert.ok(h.includes('≥ 15')); assert.ok(h.includes('≤ 6'))
-  assert.ok(h.includes('apdf-selo-ref">✓ Na referência')); assert.ok(h.includes('apdf-selo-atencao">! Ponto de atenção'))
-  assert.ok(h.includes('apdf-selo-melhorou_muito">↑↑ Melhorou muito')) })
+  assert.ok(h.includes('apdf-selo-ref" title="✓ Na referência">✓ Na referência'))
+  assert.ok(h.includes('apdf-selo-atencao" title="! Ponto de atenção">! Ponto de atenção'))
+  // setas em SVG inline (nao dependem da fonte); nenhum ↑ ↓ como texto fora do title
+  const mm = h.match(/apdf-selo-melhorou_muito" title="↑↑ Melhorou muito">(.*?)<\/span>/)[1]
+  assert.strictEqual((mm.match(/<svg class="apdf-seta"/g) || []).length, 2); assert.ok(mm.endsWith(' Melhorou muito'))
+  assert.ok(!/[↑↓]/.test(h.replace(/title="[^"]*"/g, ''))) })
 t('2c cabecalhos das secoes e capa sem rodape', () => {
   const sp = T.paReportSplit(ok({ parecer: 'Parecer ficticio.', metas: [{ medida: 'Cintura', alvo: '86 cm' }] }))
   const cur = { ...CUR_PDF, 'bioimpedancia/gordura_pct': 22 }
