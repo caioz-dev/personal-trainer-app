@@ -2638,6 +2638,14 @@
     .pa-rv-ref input { width: 5.5rem; padding: .25rem .4rem; }
     .pa-ctx { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem .75rem; margin-bottom: .5rem; }
     .pa-cmp-wrap { overflow-x: auto; margin-top: .75rem; }
+    /* Fase 2a: parecer, metas, preparo, tratamento e comparação no modal "Dados". */
+    #pa-review-extras { margin-top: 1rem; }
+    .pa-rv-count { font-weight: 400; font-size: .72rem; color: var(--text-muted); }
+    .pa-rv-metas { display: flex; flex-direction: column; gap: .4rem; }
+    .pa-rv-meta { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1.4fr) auto; gap: .4rem; align-items: center; }
+    @media (max-width: 560px) { .pa-rv-meta { grid-template-columns: 1fr; } .pa-rv-meta > button { justify-self: end; } }
+    .pa-rv-extra-warn { border: 1px solid var(--warning-a40); background: var(--warning-a10); border-radius: var(--radius-md);
+                        padding: .6rem .75rem; margin-bottom: .75rem; font-size: .8rem; }
     .pa-cmp { border-collapse: collapse; width: 100%; font-size: .8rem; }
     .pa-cmp th, .pa-cmp td { padding: .35rem .5rem; border-bottom: 1px solid var(--border-subtle); text-align: right; vertical-align: top; white-space: nowrap; }
     .pa-cmp th:first-child, .pa-cmp td:first-child { text-align: left; white-space: normal; min-width: 8rem; }
@@ -2711,6 +2719,7 @@
     .my-pa-ref { grid-column: 1 / -1; font-size: .72rem; color: var(--text-muted); }
     .my-pa-out { color: var(--warning); font-weight: 700; }
     .my-pa-report { white-space: pre-wrap; font-size: .85rem; line-height: 1.5; }
+    .my-pa-metas { margin: 0; padding-left: 1.1rem; font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere; }
     .tpl-subfolder { margin: 0; padding: .625rem .75rem; border: 1px solid var(--border-subtle); border-left: 3px solid var(--accent-a28); border-radius: var(--radius-md); }
     .tpl-subfolder .tpl-folder-title { font-weight: 650; font-size: .9rem; }
     .tpl-folder-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -3486,6 +3495,8 @@
       <label for="pa-review-report">Relatório do paciente (texto inteiro)</label>
       <textarea id="pa-review-report" class="form-control" rows="8" maxlength="30000" placeholder="Sem relatório"></textarea>
     </div>
+    <!-- Fase 2a: parecer, metas, preparo, tratamento e comparação (_renderPaReviewExtras) -->
+    <div id="pa-review-extras"></div>
     <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.25rem;flex-wrap:wrap">
       <button type="button" class="btn btn-outline btn-sm" onclick="closePaReview()">Cancelar</button>
       <button type="button" id="pa-review-btn" class="btn btn-primary btn-sm" onclick="savePaReview()">Confirmar e salvar</button>
@@ -13332,6 +13343,18 @@ async function setPaPublished(id, on) {
   if (!a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
   _paBusy = true
   try {
+    // Fase 2a: a comparação salva aponta para rascunho ou avaliação apagada? O aluno verá
+    // "Sem comparação"; avisa antes de publicar. Sem conseguir ler o relatório, publica sem aviso.
+    if (on && a.kind === 'fisica') {
+      let saved = null
+      try { saved = await _paSavedReport(id) } catch { saved = null }
+      const s = paCompararStatus(paReportSplit(saved).compararCom, _paList, id)
+      if ((s.estado === 'rascunho' || s.estado === 'indisponivel') && !confirm(
+        (s.estado === 'rascunho'
+          ? `O relatório compara com a avaliação de ${fmtDate(s.alvo.assessed_at)}, que está em rascunho.`
+          : 'O relatório compara com uma avaliação que não existe mais.')
+        + ' O aluno verá "Sem comparação". Publicar mesmo assim?')) return
+    }
     const { data, error } = await sb.from('physical_assessments')
       .update({ published_at: on ? new Date().toISOString() : null })
       .eq('id', id).eq('personal_id', me.id).select('id')
@@ -14254,6 +14277,212 @@ function paFmt(v, casas = 3) {
   return String(_paR(v, casas)).replace('.', ',')
 }
 // @@pa-calc-pure:end
+
+// @@pa-text-pure:begin
+// Textos fixos e escolhas do relatório da avaliação física (fase 2a). Puro: sem DOM e sem
+// rede, testado em Node. Os rascunhos de frases (resumo, destaques) ficam para a fase 2b.
+const PA_PREPARO_PADRAO = 'Para que a próxima comparação seja justa, repita as mesmas condições: mesmo horário da avaliação anterior; 2 a 3 h sem comer e sem treinar no dia; hidratação normal e sem álcool na véspera; bexiga vazia antes da bioimpedância; roupa leve (bermuda e camiseta); tênis confortável, se houver caminhada de 6 minutos.'
+const PA_TRATAMENTOS = ['o senhor', 'a senhora', 'você']
+const PA_TRATAMENTO_PADRAO = 'você'
+const PA_COMPARAR_NENHUMA = 'nenhuma'
+
+// Sujeito da frase conforme o tratamento: "O senhor" no início, "o senhor" no meio.
+function paSujeito(tratamento, inicio = false) {
+  const t = PA_TRATAMENTOS.includes(tratamento) ? tratamento : PA_TRATAMENTO_PADRAO
+  return inicio ? t.charAt(0).toUpperCase() + t.slice(1) : t
+}
+
+// Avaliações físicas que podem ser comparadas com a avaliação selfId, da mais recente para a
+// mais antiga. Padrão: a mais recente ANTERIOR a ela (data e, no empate, criação); sem anterior,
+// "nenhuma". atual: valor salvo (uuid | 'nenhuma' | null). Devolve { opcoes, padrao, valor, aviso },
+// com valor = atual se ainda existir na lista; senão o padrão e um aviso.
+function paCompararOpcoes(list, self, atual = null) {
+  const selfId = self?.id
+  const key = a => String(a?.assessed_at || '') + '|' + String(a?.created_at || '')
+  const opcoes = (list || [])
+    .filter(a => a && a.id !== selfId && a.kind === 'fisica' && typeof a.id === 'string')
+    .sort((x, y) => key(y).localeCompare(key(x)))
+    .map(a => ({ id: a.id, assessed_at: a.assessed_at, title: String(a.title || ''), draft: a.published_at == null }))
+  const selfKey = key(self)
+  const prev = opcoes.find(o => key((list || []).find(a => a.id === o.id)) < selfKey)
+  const padrao = prev ? prev.id : PA_COMPARAR_NENHUMA
+  if (atual === PA_COMPARAR_NENHUMA) return { opcoes, padrao, valor: atual, aviso: '' }
+  if (atual && opcoes.some(o => o.id === atual)) return { opcoes, padrao, valor: atual, aviso: '' }
+  const aviso = !atual ? ''
+    : prev ? 'A avaliação escolhida para comparar não existe mais: voltou para a anterior mais recente.'
+    : 'A avaliação escolhida para comparar não existe mais: ficou sem comparação.'
+  return { opcoes, padrao, valor: padrao, aviso }
+}
+// @@pa-text-pure:end
+
+// @@pa-report-pure:begin
+// Relatório manual da avaliação física em seções marcadas por "tipo" (fase 2a), gravado em
+// assessment_reports.sections pela mesma RPC save_assessment_data. Seção sem "tipo" (antiga ou
+// lida do PDF) conta como relatório. Puro: sem DOM e sem rede, testado em Node.
+// Usa PA_CATALOG (pa-parse-pure) e PA_TRATAMENTOS / PA_COMPARAR_NENHUMA (pa-text-pure).
+const PA_RPT_TIPOS = ['relatorio', 'parecer', 'metas', 'preparo', 'pdf']
+const PA_RPT_TITULOS = { relatorio: 'Relatório do paciente', parecer: 'Parecer do avaliador',
+  metas: 'Metas para a próxima avaliação', preparo: 'Orientações de preparo', pdf: 'Configuração do relatório' }
+const PA_RPT_LIMITS = { relatorio: 30000, parecer: 1800, preparo: 700, metas: 6, medida: 60, alvo: 120 }
+// O banco aceita até 64 KB (pg_column_size do jsonb). O app mede o JSON em bytes UTF-8 e para
+// em 60 000, com folga para o cabeçalho do jsonb (acento ocupa 2 bytes, emoji 4).
+const PA_REPORT_MAX_BYTES = 60000
+const _PA_RPT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function paReportBytes(sections) { return new TextEncoder().encode(JSON.stringify(sections)).length }
+
+function _paRptRefOk(ref) {
+  if (typeof ref !== 'string') return false
+  const [grp, key, extra] = ref.split('/')
+  return extra === undefined && PA_CATALOG.some(c => c.grp === grp && c.key === key)
+}
+
+// { sections } -> { relatorio, parecer, metas: [{ medida, alvo, ref }], preparo, tratamento, compararCom }.
+// tratamento / compararCom ficam null quando não há seção 'pdf' (ou o valor salvo é inválido).
+function paReportSplit(report) {
+  const out = { relatorio: '', parecer: '', metas: [], preparo: '', tratamento: null, compararCom: null }
+  const rel = []
+  for (const s of Array.isArray(report?.sections) ? report.sections : []) {
+    if (!s || typeof s !== 'object') continue
+    const itens = Array.isArray(s.itens) ? s.itens.filter(i => i && typeof i === 'object') : []
+    const txt = () => itens.map(i => String(i.texto ?? '')).filter(t => t.trim()).join('\n\n')
+    const tipo = PA_RPT_TIPOS.includes(s.tipo) ? s.tipo : 'relatorio'
+    if (tipo === 'relatorio') { const t = txt(); if (t) rel.push(t) }
+    else if (tipo === 'parecer') out.parecer = txt()
+    else if (tipo === 'preparo') out.preparo = txt()
+    else if (tipo === 'metas') out.metas = itens.map(i => ({ medida: String(i.rotulo ?? ''), alvo: String(i.texto ?? ''),
+      ref: _paRptRefOk(i.ref) ? i.ref : '' }))
+    else {
+      for (const i of itens) {
+        if (i.rotulo === 'tratamento' && PA_TRATAMENTOS.includes(i.texto)) out.tratamento = i.texto
+        if (i.rotulo === 'comparar_com' && (i.texto === PA_COMPARAR_NENHUMA || _PA_RPT_UUID.test(String(i.texto)))) out.compararCom = i.texto
+      }
+    }
+  }
+  out.relatorio = rel.join('\n\n').trim()
+  return out
+}
+
+// Partes já validadas -> { sections } na ordem fixa, só com o que foi preenchido; null se vazio.
+// A seção 'pdf' (tratamento e comparação) só vai junto com alguma seção de texto.
+function paReportMerge(p) {
+  const one = (tipo, texto) => ({ tipo, titulo: PA_RPT_TITULOS[tipo], itens: [{ rotulo: 'Texto', texto }] })
+  const sections = []
+  if (p.relatorio) sections.push(one('relatorio', p.relatorio))
+  if (p.parecer) sections.push(one('parecer', p.parecer))
+  if (p.metas?.length) sections.push({ tipo: 'metas', titulo: PA_RPT_TITULOS.metas,
+    itens: p.metas.map(m => m.ref ? { rotulo: m.medida, texto: m.alvo, ref: m.ref } : { rotulo: m.medida, texto: m.alvo }) })
+  if (p.preparo) sections.push(one('preparo', p.preparo))
+  if (!sections.length) return null
+  const cfg = []
+  if (p.tratamento) cfg.push({ rotulo: 'tratamento', texto: p.tratamento })
+  if (p.compararCom) cfg.push({ rotulo: 'comparar_com', texto: p.compararCom })
+  if (cfg.length) sections.push({ tipo: 'pdf', titulo: PA_RPT_TITULOS.pdf, itens: cfg })
+  return { sections }
+}
+
+// Confere e monta o relatório. ctx: { selfId, compararIds: [ids que podem ser comparados] }.
+// Devolve { ok: true, report } (report pode ser null) ou { ok: false, error }.
+function paReportValidate(parts, ctx = {}) {
+  const t = v => String(v ?? '').trim()
+  const p = { relatorio: t(parts?.relatorio), parecer: t(parts?.parecer), preparo: t(parts?.preparo),
+    tratamento: parts?.tratamento ?? null, compararCom: parts?.compararCom ?? null, metas: [] }
+  const L = PA_RPT_LIMITS
+  if (p.relatorio.length > L.relatorio) return { ok: false, error: `O relatório passa de ${L.relatorio} caracteres.` }
+  if (p.parecer.length > L.parecer) return { ok: false, error: `O parecer passa de ${L.parecer} caracteres.` }
+  if (p.preparo.length > L.preparo) return { ok: false, error: `As orientações de preparo passam de ${L.preparo} caracteres.` }
+  const metas = (Array.isArray(parts?.metas) ? parts.metas : [])
+    .map(m => ({ medida: t(m?.medida), alvo: t(m?.alvo), ref: _paRptRefOk(m?.ref) ? m.ref : '' }))
+    .filter(m => m.medida || m.alvo)
+  if (metas.length > L.metas) return { ok: false, error: `Use no máximo ${L.metas} metas.` }
+  for (let i = 0; i < metas.length; i++) {
+    const m = metas[i]
+    if (!m.medida || !m.alvo) return { ok: false, error: `Meta ${i + 1}: preencha a medida e o alvo.` }
+    if (m.medida.length > L.medida) return { ok: false, error: `Meta ${i + 1}: a medida passa de ${L.medida} caracteres.` }
+    if (m.alvo.length > L.alvo) return { ok: false, error: `Meta ${i + 1}: o alvo passa de ${L.alvo} caracteres.` }
+  }
+  p.metas = metas
+  if (p.tratamento != null && !PA_TRATAMENTOS.includes(p.tratamento)) return { ok: false, error: 'Tratamento inválido.' }
+  if (p.compararCom != null && p.compararCom !== PA_COMPARAR_NENHUMA) {
+    const ids = Array.isArray(ctx.compararIds) ? ctx.compararIds : []
+    if (!_PA_RPT_UUID.test(String(p.compararCom)) || p.compararCom === ctx.selfId || !ids.includes(p.compararCom))
+      return { ok: false, error: 'A avaliação escolhida para comparar não existe mais: escolha outra.' }
+  }
+  const report = paReportMerge(p)
+  if (report && report.sections.length > 40) return { ok: false, error: 'Relatório com seções demais.' }
+  if (report && paReportBytes(report.sections) > PA_REPORT_MAX_BYTES)
+    return { ok: false, error: 'O relatório passa do limite (cerca de 60 KB, acentos contam em dobro). Encurte o texto antes de salvar.' }
+  return { ok: true, report }
+}
+
+// Tratamento para abrir a tela: o salvo; senão o da avaliação anterior; senão "você".
+function paPrefillTratamento(atual, prevReport) {
+  if (PA_TRATAMENTOS.includes(atual)) return atual
+  const prev = paReportSplit(prevReport).tratamento
+  return prev || PA_TRATAMENTO_PADRAO
+}
+
+// Situação da comparação salva diante da lista visível. estado: 'padrao' (nada salvo) |
+// 'nenhuma' | 'ok' | 'rascunho' (alvo não publicado) | 'indisponivel' (apagada ou fora da lista).
+function paCompararStatus(compararCom, list, selfId) {
+  if (compararCom == null) return { estado: 'padrao', alvo: null }
+  if (compararCom === PA_COMPARAR_NENHUMA) return { estado: 'nenhuma', alvo: null }
+  const alvo = (list || []).find(a => a && a.id === compararCom && a.id !== selfId && a.kind === 'fisica')
+  if (!alvo) return { estado: 'indisponivel', alvo: null }
+  if (alvo.published_at == null) return { estado: 'rascunho', alvo }
+  return { estado: 'ok', alvo }
+}
+
+// HTML dos campos de parecer, metas, preparo, tratamento e comparação no modal "Dados".
+// ex: { parecer, metas, preparo, tratamento, compararCom }; cmp: resultado de paCompararOpcoes.
+// Todo texto livre passa por escHtml. Usa icon(), fmtDate() e PA_GROUP_TITLES (globais).
+function paReviewExtrasHtml(ex, cmp, notes = []) {
+  const L = PA_RPT_LIMITS
+  const opt = (v, label, sel) => `<option value="${escHtml(v)}"${sel ? ' selected' : ''}>${escHtml(label)}</option>`
+  const catalog = PA_CATALOG.map(c => ({ v: c.grp + '/' + c.key, label: (PA_GROUP_TITLES[c.grp] || c.grp) + ' · ' + c.label }))
+  const metas = (ex.metas || []).map((m, i) => `
+      <div class="pa-rv-meta">
+        <select class="form-control" aria-label="Medida do catálogo da meta ${i + 1}" onchange="_paMetaRef(${i}, this.value)">
+          ${opt('', 'Medida livre', !m.ref)}${catalog.map(c => opt(c.v, c.label, c.v === m.ref)).join('')}
+        </select>
+        <input class="form-control" type="text" maxlength="${L.medida}" placeholder="Medida" aria-label="Medida da meta ${i + 1}" value="${escHtml(m.medida)}" oninput="_paMetaSet(${i},'medida',this.value)">
+        <input class="form-control" type="text" maxlength="${L.alvo}" placeholder="Alvo (ex.: abaixo de 90 cm)" aria-label="Alvo da meta ${i + 1}" value="${escHtml(m.alvo)}" oninput="_paMetaSet(${i},'alvo',this.value)">
+        <button type="button" class="btn btn-sm btn-ghost-danger" title="Remover meta" onclick="_paMetaRemove(${i})">${icon('x')}</button>
+      </div>`).join('')
+  const cmpOpts = cmp.opcoes.map(o => opt(o.id, `${fmtDate(o.assessed_at)} · ${o.title}${o.draft ? ' (rascunho)' : ''}`, o.id === cmp.valor)).join('')
+  const warn = notes.filter(Boolean).length ? `<div class="pa-rv-extra-warn">${notes.filter(Boolean).map(escHtml).join('<br>')}</div>` : ''
+  return `
+    ${warn}
+    <div class="form-group">
+      <label for="pa-rv-parecer">Parecer do avaliador <span class="pa-rv-count" id="pa-rv-parecer-n">${(ex.parecer || '').length}/${L.parecer}</span></label>
+      <textarea id="pa-rv-parecer" class="form-control" rows="6" maxlength="${L.parecer}" placeholder="Sem parecer" oninput="_paExSet('parecer', this.value)">${escHtml(ex.parecer)}</textarea>
+    </div>
+    <div class="form-group">
+      <label>Metas para a próxima avaliação <span class="pa-rv-count">${(ex.metas || []).length}/${L.metas}</span></label>
+      <div class="pa-rv-metas">${metas || '<div class="pa-rv-count">Nenhuma meta.</div>'}</div>
+      ${(ex.metas || []).length < L.metas ? `<button type="button" class="btn btn-outline btn-sm" style="margin-top:.35rem" onclick="_paMetaAdd()">${icon('plus')} Meta</button>` : ''}
+    </div>
+    <div class="form-group">
+      <label for="pa-rv-preparo">Orientações de preparo <span class="pa-rv-count" id="pa-rv-preparo-n">${(ex.preparo || '').length}/${L.preparo}</span></label>
+      <textarea id="pa-rv-preparo" class="form-control" rows="4" maxlength="${L.preparo}" placeholder="Sem orientações" oninput="_paExSet('preparo', this.value)">${escHtml(ex.preparo)}</textarea>
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:.35rem" onclick="_paPreparoPadrao()">Usar texto padrão</button>
+    </div>
+    <div class="pa-ctx">
+      <div class="form-group">
+        <label for="pa-rv-tratamento">Tratamento no relatório</label>
+        <select id="pa-rv-tratamento" class="form-control" onchange="_paExSet('tratamento', this.value)">
+          ${PA_TRATAMENTOS.map(v => opt(v, v, v === ex.tratamento)).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="pa-rv-comparar">Comparar com</label>
+        <select id="pa-rv-comparar" class="form-control" onchange="_paExSet('compararCom', this.value)">
+          ${cmpOpts}${opt(PA_COMPARAR_NENHUMA, 'Sem comparação', cmp.valor === PA_COMPARAR_NENHUMA)}
+        </select>
+      </div>
+    </div>`
+}
+// @@pa-report-pure:end
 
 // @@wi-parse-pure:begin
 // Importar treino de texto/PDF, por regras e sem IA. Entrada: texto (colado ou tirado da
@@ -15740,7 +15969,7 @@ const PDFJS_SRI        = 'sha384-+0ti2moQlmLN7WZHE2RHIf5lV8hHxhxEalN0il3YZceG26f
 const PDFJS_WORKER_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs'
 const PDFJS_WORKER_SRI = 'sha384-ToeVvShCxKc6CEvhHeMt0Q8A06pSPDbAlngO9nokrDmh914gk/pYd0N7D0a4Lz2o'
 const PA_PARSE_MAX_PAGES  = 20
-const PA_REPORT_MAX_BYTES = 60000   // o banco aceita até 64 KB no jsonb do relatório
+// PA_REPORT_MAX_BYTES (limite do relatório em bytes UTF-8) fica em @@pa-report-pure.
 const PA_GROUP_TITLES = { antropometria: 'Identificação', perimetria: 'Perimetria', adipometria: 'Adipometria',
   resultados: 'Resultados (dobras)', bioimpedancia: 'Bioimpedância', testes: 'Testes físicos',
   indices: 'Índices calculados', rikli_jones: 'Rikli & Jones' }
@@ -15813,8 +16042,17 @@ function _paReviewRows(found) {
   return rows
 }
 
+// Texto da caixa "Relatório do paciente": só as seções de relatório (sem tipo ou 'relatorio').
+// Parecer, metas, preparo e configuração têm campos próprios (fase 2a).
 function _paReportText(report) {
-  return (report?.sections || []).map(s => (s.itens || []).map(i => i.texto || '').join('\n\n')).join('\n\n').trim()
+  return paReportSplit(report).relatorio
+}
+
+// Relatório salvo da avaliação (ou null). Lança o erro do Supabase.
+async function _paSavedReport(id) {
+  const { data, error } = await sb.from('assessment_reports').select('sections').eq('assessment_id', id).maybeSingle()
+  if (error) throw error
+  return data || null
 }
 
 // "Ler PDF": baixa o PDF da avaliação, extrai o texto e abre a revisão. Nada é gravado aqui.
@@ -15851,8 +16089,13 @@ async function readAssessmentPdf(id) {
         collectedAt: parsed.collectedAt || a.collected_at || null, lab: parsed.lab || a.lab || null })
       return
     }
+    // Ler o PDF de novo troca só o texto do relatório: parecer, metas, preparo e configuração
+    // já salvos continuam. Sem conseguir ler o salvo, não abre (salvar apagaria essas seções).
+    let saved
+    try { saved = await _paSavedReport(a.id) }
+    catch (err) { toast('Erro ao carregar o relatório salvo: ' + _paErrMsg(err), 'error'); return }
     _paOpenReview(a, { rows: _paReviewRows(parsed.measurements), report: _paReportText(parsed.report),
-      layout: parsed.layout, warnings: parsed.warnings, fromPdf: true })
+      extras: paReportSplit(saved), layout: parsed.layout, warnings: parsed.warnings, fromPdf: true })
   } finally {
     _paBusy = false
   }
@@ -15886,7 +16129,7 @@ async function openAssessmentData(id) {
     if (mRes.error || rRes.error) { toast('Erro ao carregar os dados: ' + _paErrMsg(mRes.error || rRes.error), 'error'); return }
     const num = v => v == null ? null : Number(v)
     const saved = (mRes.data || []).map(m => ({ ...m, value: Number(m.value), ref_low: num(m.ref_low), ref_high: num(m.ref_high) }))
-    _paOpenReview(a, { rows: _paReviewRows(saved), report: _paReportText(rRes.data), layout: 'salvo',
+    _paOpenReview(a, { rows: _paReviewRows(saved), report: _paReportText(rRes.data), extras: paReportSplit(rRes.data), layout: 'salvo',
       warnings: saved.length || rRes.data ? [] : ['Nenhum dado salvo ainda: preencha à mão ou use "Ler PDF".'],
       fromPdf: false })
   } finally {
@@ -15903,14 +16146,93 @@ function _paOpenReview(a, st) {
   document.getElementById('pa-review-sub').textContent = `${a.title} · ${fmtDate(a.assessed_at)} · ${ctx.join(' · ')}`
   document.getElementById('pa-review-report').value = st.report || ''
   document.getElementById('pa-review-btn').disabled = false
+  // Fase 2a: parecer, metas, preparo, tratamento e comparação (seções com "tipo").
+  const ex = st.extras || paReportSplit(null)
+  const cmp = paCompararOpcoes(_paList, a, ex.compararCom)
+  _paReview.cmp = cmp
+  _paReview.exNotes = [cmp.aviso]
+  _paReview.tratamentoTocado = false
+  _paReview.ex = { parecer: ex.parecer, preparo: ex.preparo, metas: ex.metas.map(m => ({ ...m })),
+                   tratamento: ex.tratamento || PA_TRATAMENTO_PADRAO, compararCom: cmp.valor }
   _renderPaReview()
+  _renderPaReviewExtras()
   document.getElementById('pa-review-modal').style.display = 'flex'
+  // Sem tratamento salvo: usa o da avaliação comparada (a anterior), se ele não for trocado antes.
+  if (!ex.tratamento && _isUuid(cmp.padrao)) {
+    const st0 = _paReview
+    _paSavedReport(cmp.padrao).then(prev => {
+      if (_paReview !== st0 || st0.tratamentoTocado) return
+      st0.ex.tratamento = paPrefillTratamento(null, prev)
+      const sel = document.getElementById('pa-rv-tratamento')
+      if (sel) sel.value = st0.ex.tratamento
+    }).catch(() => {})
+  }
+}
+
+function _renderPaReviewExtras() {
+  const st = _paReview, box = document.getElementById('pa-review-extras')
+  if (!st || !box) return
+  box.innerHTML = paReviewExtrasHtml(st.ex, st.cmp, st.exNotes)
+}
+
+function _paExSet(field, value) {
+  const st = _paReview
+  if (!st || !['parecer', 'preparo', 'tratamento', 'compararCom'].includes(field)) return
+  st.ex[field] = String(value ?? '')
+  if (field === 'tratamento') st.tratamentoTocado = true
+  const n = document.getElementById(`pa-rv-${field}-n`)
+  if (n) n.textContent = `${st.ex[field].length}/${PA_RPT_LIMITS[field]}`
+}
+
+function _paMetaSet(i, field, value) {
+  const m = _paReview?.ex.metas[i]
+  if (!m || !['medida', 'alvo'].includes(field)) return
+  m[field] = String(value ?? '')
+}
+
+// Escolher a medida do catálogo preenche o nome (se estiver vazio ou ainda for o do catálogo).
+function _paMetaRef(i, ref) {
+  const m = _paReview?.ex.metas[i]
+  if (!m) return
+  const [grp, key] = String(ref || '').split('/')
+  const c = ref ? paCatalogItem(grp, key) : null
+  const oldLabel = m.ref ? paCatalogItem(...m.ref.split('/'))?.label : null
+  m.ref = c ? ref : ''
+  if (c && (!m.medida.trim() || m.medida === oldLabel)) m.medida = c.label
+  _renderPaReviewExtras()
+}
+
+function _paMetaAdd() {
+  const st = _paReview
+  if (!st || st.ex.metas.length >= PA_RPT_LIMITS.metas) return
+  st.ex.metas.push({ medida: '', alvo: '', ref: '' })
+  _renderPaReviewExtras()
+}
+
+function _paMetaRemove(i) {
+  const st = _paReview
+  if (!st || !st.ex.metas[i]) return
+  st.ex.metas.splice(i, 1)
+  _renderPaReviewExtras()
+}
+
+function _paPreparoPadrao() {
+  const st = _paReview
+  if (!st) return
+  const cur = st.ex.preparo.trim()
+  if (cur && cur !== PA_PREPARO_PADRAO && !confirm('Trocar o texto atual das orientações pelo texto padrão?')) return
+  st.ex.preparo = PA_PREPARO_PADRAO
+  const ta = document.getElementById('pa-rv-preparo')
+  if (ta) ta.value = PA_PREPARO_PADRAO
+  _paExSet('preparo', PA_PREPARO_PADRAO)
 }
 
 function closePaReview() {
   document.getElementById('pa-review-modal').style.display = 'none'
   document.getElementById('pa-review-body').innerHTML = ''
   document.getElementById('pa-review-report').value = ''
+  const extras = document.getElementById('pa-review-extras')
+  if (extras) extras.innerHTML = ''
   _paReview = null
 }
 
@@ -16101,12 +16423,13 @@ async function savePaReview() {
   const payload = paBuildSavePayload(rows.map(r => ({ ...r, value: String(r.value).trim() })))
   if (!payload.ok) { toast(payload.error, 'error'); return }
 
-  const text = document.getElementById('pa-review-report').value.trim()
-  const report = text ? { sections: [{ titulo: 'Relatório do paciente', itens: [{ rotulo: 'Texto', texto: text }] }] } : null
-  if (report && new Blob([JSON.stringify(report.sections)]).size > PA_REPORT_MAX_BYTES) {
-    toast('O texto do relatório passa do limite (cerca de 60 KB). Encurte antes de salvar.', 'error'); return
-  }
-  if (!payload.rows.length && !report) { toast('Nada para salvar: preencha ao menos um valor ou o relatório.', 'error'); return }
+  // Relatório em seções (fase 2a): relatório, parecer, metas, preparo e configuração do PDF.
+  // paReportValidate confere os limites e o tamanho em bytes UTF-8 antes de ir para o banco.
+  const v = paReportValidate({ relatorio: document.getElementById('pa-review-report').value, ...st.ex },
+    { selfId: st.assessmentId, compararIds: (st.cmp?.opcoes || []).map(o => o.id) })
+  if (!v.ok) { toast(v.error, 'error'); return }
+  const report = v.report
+  if (!payload.rows.length && !report) { toast('Nada para salvar: preencha ao menos um valor, o relatório, o parecer, as metas ou o preparo.', 'error'); return }
 
   const out = payload.rows.filter(r => paRangeWarn(r)).length
   const msgs = []
@@ -16653,14 +16976,39 @@ function myPaDataModel(kind, measurements) {
   }))
 }
 
-// Relatório salvo: [{ titulo, itens: [{ rotulo, texto }] }] -> blocos de texto.
+// Relatório salvo: [{ tipo?, titulo, itens: [{ rotulo, texto }] }] -> blocos para a tela, na ordem
+// gravada. Metas viram lista { medida, alvo }; a seção 'pdf' (tratamento e comparação) não aparece.
 function myPaReportBlocks(report) {
   const out = []
   for (const s of report?.sections || []) {
+    if (!s || s.tipo === 'pdf') continue
+    if (s.tipo === 'metas') {
+      const items = (s.itens || []).map(i => ({ medida: String(i?.rotulo || '').trim(), alvo: String(i?.texto || '').trim() }))
+        .filter(m => m.medida || m.alvo)
+      if (items.length) out.push({ title: String(s.titulo || 'Metas'), items })
+      continue
+    }
     const texts = (s?.itens || []).map(i => String(i?.texto || '').trim()).filter(Boolean)
     if (texts.length) out.push({ title: String(s?.titulo || 'Relatório'), text: texts.join('\n\n') })
   }
   return out
+}
+
+// Blocos -> HTML do painel do aluno. Todo texto livre passa por escHtml.
+function myPaReportHtml(blocks) {
+  return (blocks || []).map(b => `
+    <div class="my-pa-group">${escHtml(b.title)}</div>
+    ${b.items
+      ? `<ul class="my-pa-metas">${b.items.map(m => `<li><strong>${escHtml(m.medida)}</strong>${m.alvo ? ': ' + escHtml(m.alvo) : ''}</li>`).join('')}</ul>`
+      : `<div class="my-pa-report">${escHtml(b.text)}</div>`}`).join('')
+}
+
+// Linha da comparação do relatório para o aluno. list: avaliações que ele vê (só publicadas).
+// Rascunho, apagada ou "nenhuma" -> "Sem comparação"; sem configuração salva -> ''.
+function myPaCompararTexto(report, list, selfId) {
+  const s = paCompararStatus(paReportSplit(report).compararCom, list, selfId)
+  if (s.estado === 'padrao') return ''
+  return s.estado === 'ok' ? 'Comparação do relatório: avaliação de ' + fmtDate(s.alvo.assessed_at) : 'Sem comparação'
 }
 // @@my-pa-pure:end
 
@@ -16674,7 +17022,7 @@ async function renderMyAssessments(gen) {
   body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
 
   const { data, error } = await sb.from('physical_assessments')
-    .select('id, title, assessed_at, file_path, created_at, kind, collected_at, lab, personal_id, entry_source')
+    .select('id, title, assessed_at, file_path, created_at, kind, collected_at, lab, personal_id, entry_source, published_at')
     .eq('student_id', me.id)
     .order('assessed_at', { ascending: false }).order('created_at', { ascending: false })
   if (gen !== navGen) return
@@ -16762,15 +17110,16 @@ async function openMyAssessmentData(id) {
         <span class="my-pa-val${r.state ? ' my-pa-out' : ''}">${escHtml(r.value)}${r.unit ? ` <span class="evo-muted">${escHtml(r.unit)}</span>` : ''}${r.state ? ` <span class="my-pa-out">(${r.state === 'alto' ? 'acima' : 'abaixo'} da referência)</span>` : ''}</span>
         ${r.ref ? `<span class="my-pa-ref">Referência: ${escHtml(r.ref)}</span>` : ''}
       </div>`).join('')}`).join('')
-  const rep = report.map(b => `
-    <div class="my-pa-group">${escHtml(b.title)}</div>
-    <div class="my-pa-report">${escHtml(b.text)}</div>`).join('')
+  const rep = myPaReportHtml(report)
+  // Fase 2a: comparação configurada pelo personal. _paList só tem o que o aluno vê (publicadas).
+  const cmpTxt = a.kind === 'fisica' ? myPaCompararTexto(rRes.data, _paList, a.id) : ''
   still.innerHTML = `
     <div class="my-pa-data">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
         <div><div class="section-label" style="margin-bottom:.15rem">${escHtml(v.badge)}</div>
           <div style="font-weight:700">${escHtml(v.title)}</div>
-          <div class="tpl-item-meta">${escHtml(v.meta)}</div></div>
+          <div class="tpl-item-meta">${escHtml(v.meta)}</div>
+          ${cmpTxt ? `<div class="tpl-item-meta">${escHtml(cmpTxt)}</div>` : ''}</div>
         <button class="btn btn-outline btn-sm" onclick="closeMyAssessmentData()">Fechar</button>
       </div>
       ${rows || rep ? rows + rep : '<div class="tpl-empty-folder" style="margin-top:.75rem">Nenhum dado salvo nesta avaliação.</div>'}
