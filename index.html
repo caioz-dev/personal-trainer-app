@@ -2646,6 +2646,13 @@
     @media (max-width: 560px) { .pa-rv-meta { grid-template-columns: 1fr; } .pa-rv-meta > button { justify-self: end; } }
     .pa-rv-extra-warn { border: 1px solid var(--warning-a40); background: var(--warning-a10); border-radius: var(--radius-md);
                         padding: .6rem .75rem; margin-bottom: .75rem; font-size: .8rem; }
+    /* Fase 2b: textos do relatório (recolhível). */
+    .pa-tx { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: .5rem .75rem; margin-top: .5rem; }
+    .pa-tx > summary { cursor: pointer; font-weight: 600; font-size: .85rem; padding: .25rem 0; }
+    .pa-tx[open] > summary { margin-bottom: .5rem; }
+    .pa-tx-intro { font-size: .75rem; color: var(--text-muted); margin-bottom: .5rem; }
+    .pa-tx-field { margin-top: .75rem; }
+    .pa-tx-dica { font-size: .72rem; color: var(--text-muted); margin-bottom: .25rem; overflow-wrap: anywhere; }
     .pa-cmp { border-collapse: collapse; width: 100%; font-size: .8rem; }
     .pa-cmp th, .pa-cmp td { padding: .35rem .5rem; border-bottom: 1px solid var(--border-subtle); text-align: right; vertical-align: top; white-space: nowrap; }
     .pa-cmp th:first-child, .pa-cmp td:first-child { text-align: left; white-space: normal; min-width: 8rem; }
@@ -2720,6 +2727,7 @@
     .my-pa-out { color: var(--warning); font-weight: 700; }
     .my-pa-report { white-space: pre-wrap; font-size: .85rem; line-height: 1.5; }
     .my-pa-metas { margin: 0; padding-left: 1.1rem; font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere; }
+    .my-pa-resumo { font-weight: 600; font-size: .9rem; margin-bottom: .35rem; overflow-wrap: anywhere; }
     .tpl-subfolder { margin: 0; padding: .625rem .75rem; border: 1px solid var(--border-subtle); border-left: 3px solid var(--accent-a28); border-radius: var(--radius-md); }
     .tpl-subfolder .tpl-folder-title { font-weight: 650; font-size: .9rem; }
     .tpl-folder-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -3497,6 +3505,8 @@
     </div>
     <!-- Fase 2a: parecer, metas, preparo, tratamento e comparação (_renderPaReviewExtras) -->
     <div id="pa-review-extras"></div>
+    <!-- Fase 2b: textos do relatório (bloco recolhível, rascunho gerado pelo app). -->
+    <div id="pa-review-textos"></div>
     <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.25rem;flex-wrap:wrap">
       <button type="button" class="btn btn-outline btn-sm" onclick="closePaReview()">Cancelar</button>
       <button type="button" id="pa-review-btn" class="btn btn-primary btn-sm" onclick="savePaReview()">Confirmar e salvar</button>
@@ -14280,7 +14290,7 @@ function paFmt(v, casas = 3) {
 
 // @@pa-text-pure:begin
 // Textos fixos e escolhas do relatório da avaliação física (fase 2a). Puro: sem DOM e sem
-// rede, testado em Node. Os rascunhos de frases (resumo, destaques) ficam para a fase 2b.
+// rede, testado em Node. Desde a fase 2b, também os rascunhos de texto (mais abaixo).
 const PA_PREPARO_PADRAO = 'Para que a próxima comparação seja justa, repita as mesmas condições: mesmo horário da avaliação anterior; 2 a 3 h sem comer e sem treinar no dia; hidratação normal e sem álcool na véspera; bexiga vazia antes da bioimpedância; roupa leve (bermuda e camiseta); tênis confortável, se houver caminhada de 6 minutos.'
 const PA_TRATAMENTOS = ['o senhor', 'a senhora', 'você']
 const PA_TRATAMENTO_PADRAO = 'você'
@@ -14313,6 +14323,280 @@ function paCompararOpcoes(list, self, atual = null) {
     : 'A avaliação escolhida para comparar não existe mais: ficou sem comparação.'
   return { opcoes, padrao, valor: padrao, aviso }
 }
+
+// ── Fase 2b: rascunhos de texto do relatório ──
+// O app gera, o personal edita; o aluno só lê o que foi salvo. Usa paCompare/paFmt/_paR/
+// PA_JP7_KEYS/PA_PERIM_ORDER/paCatalogItem (blocos anteriores) e fmtDate (global).
+
+// Variação mínima m por teste do Rikli & Jones. VALORES INICIAIS PROVISÓRIOS, ainda não
+// confirmados pelo Luan (não tirados de literatura): trocar aqui quando ele confirmar.
+const PA_RJ_MIN_DELTA = { levantar_cadeira: 2, flexao_antebraco: 2, marcha_2min: 5, sentar_alcancar: 2,
+  alcancar_costas: 2, levantar_caminhar: 0.5, caminhada_6min: 25 }
+const PA_RJ_KEYS = Object.keys(PA_RJ_MIN_DELTA)
+
+// Só a tendência contra a avaliação anterior ('Melhorou muito' | 'Melhorou' | 'Manteve' |
+// 'Piorou'), sem a referência (a 2c junta as duas num selo). null sem os dois valores.
+// Levantar e caminhar (s): descer é melhor. Flexibilidade (cm): subir é melhor, mesmo negativa.
+function paRikliTendencia(key, prev, cur) {
+  const m = PA_RJ_MIN_DELTA[key]
+  const ok = v => typeof v === 'number' && Number.isFinite(v)
+  if (!(m > 0) || !ok(prev) || !ok(cur)) return null
+  const d = _paR(key === 'levantar_caminhar' ? prev - cur : cur - prev, 4)
+  if (d >= _paR(2 * m, 4)) return 'Melhorou muito'
+  if (d >= m) return 'Melhorou'
+  if (d <= -m) return 'Piorou'
+  return 'Manteve'
+}
+
+// Abaixo do limiar a variação conta como "manteve".
+function _paTxLim(unit) { return unit === 'índice' ? 0.005 : 0.1 }
+
+// "(melhor)"/"(atenção)" e a ordem "melhoras primeiro" só para direção inequívoca:
+// gordura corporal (% e massa gorda), cintura, RCQ e RCE (e o Rikli & Jones, pela tendência).
+// Massa corporal, massa magra, IMC, soma de dobras e os demais perímetros são neutros.
+const PA_TX_DIR = { gordura: -1, massa_gorda: -1, cintura: -1, rcq: -1, rce: -1 }
+
+// Mesma composição só pelo mesmo método nas duas datas (J&P 7, depois bioimpedância, depois PDF).
+const PA_TX_METODOS = [
+  { id: 'jp7', nome: 'J&P 7', gordura: 'indices/gordura_jp7', massa_gorda: 'indices/massa_gorda', massa_livre: 'indices/massa_livre' },
+  { id: 'bio', nome: 'bioimpedância', gordura: 'bioimpedancia/gordura_pct', massa_gorda: 'bioimpedancia/massa_gorda', massa_livre: 'bioimpedancia/massa_livre_gordura' },
+  { id: 'pdf', nome: 'resultados do PDF', gordura: 'resultados/gordura_pct', massa_gorda: 'resultados/massa_gorda', massa_livre: 'resultados/massa_magra' },
+]
+// Os 8 cartões do resumo. fontes: chaves 'grp/key' em ordem de preferência; comp: vem do método.
+const PA_TX_CARDS = [
+  { id: 'massa_corporal', label: 'Massa corporal', unit: 'kg', fontes: ['antropometria/massa_corporal', 'bioimpedancia/massa_corporal', 'resultados/massa_corporal'] },
+  { id: 'gordura', label: 'Gordura corporal', unit: '%', comp: true },
+  { id: 'massa_gorda', label: 'Massa gorda', unit: 'kg', comp: true },
+  { id: 'massa_livre', label: 'Massa magra', unit: 'kg', comp: true },
+  { id: 'imc', label: 'IMC', unit: 'kg/m2', fontes: ['indices/imc', 'antropometria/imc', 'bioimpedancia/imc'] },
+  { id: 'cintura', label: 'Cintura', unit: 'cm', fontes: ['perimetria/cintura'] },
+  { id: 'rcq', label: 'RCQ', unit: 'índice', fontes: ['indices/rcq'] },
+  { id: 'soma_dobras', label: 'Soma das dobras', unit: 'mm', fontes: ['@soma7', 'resultados/somatorio_dobras'] },
+]
+
+function _paTxVal(vals, k) {
+  if (!vals) return null
+  if (k === '@soma7') {
+    const vs = PA_JP7_KEYS.map(d => vals['adipometria/' + d])
+    return vs.every(v => typeof v === 'number' && Number.isFinite(v)) ? _paR(vs.reduce((s, v) => s + v, 0), 2) : null
+  }
+  const v = vals[k]
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+// Primeira fonte com valor nas duas datas; senão a primeira com valor na atual (sem anterior).
+function _paTxPick(fontes, cur, prev) {
+  for (const k of fontes) if (_paTxVal(cur, k) != null && _paTxVal(prev, k) != null) return { k, cur: _paTxVal(cur, k), prev: _paTxVal(prev, k) }
+  for (const k of fontes) if (_paTxVal(cur, k) != null) return { k, cur: _paTxVal(cur, k), prev: null }
+  return null
+}
+
+function _paTxEstado(delta, unit, dir) {
+  if (delta == null) return null
+  if (Math.abs(delta) < _paTxLim(unit)) return 'manteve'
+  if (!dir) return 'neutra'
+  return delta * dir > 0 ? 'melhor' : 'atencao'
+}
+
+// cur/prev: { 'grp/key': número } da avaliação atual e da comparada (prev null = sem comparação).
+// ctx: { prevDate }. Devolve o modelo usado pelos rascunhos (e pela 2c).
+function paSummaryModel(cur, prev, ctx = {}) {
+  const hasPrev = !!prev && Object.keys(prev).length > 0
+  const P = hasPrev ? prev : null
+  const has = (v, k) => _paTxVal(v, k) != null
+  const comp = ['gordura', 'massa_gorda', 'massa_livre']
+  const metodo = (P && PA_TX_METODOS.find(m => comp.some(c => has(cur, m[c]) && has(P, m[c]))))
+    || PA_TX_METODOS.find(m => comp.some(c => has(cur, m[c]))) || null
+  const doisLados = !!(P && metodo && comp.some(c => has(cur, metodo[c]) && has(P, metodo[c])))
+  const cards = []
+  for (const c of PA_TX_CARDS) {
+    let pick
+    if (c.comp) {
+      if (!metodo || !has(cur, metodo[c.id])) continue
+      const k = metodo[c.id]
+      pick = { k, cur: _paTxVal(cur, k), prev: doisLados && has(P, k) ? _paTxVal(P, k) : null }
+    } else pick = _paTxPick(c.fontes, cur, P)
+    if (!pick) continue
+    const delta = pick.prev == null ? null : _paR(pick.cur - pick.prev, 4)
+    const dir = PA_TX_DIR[c.id] || 0
+    cards.push({ id: c.id, label: c.label, unit: c.unit, fonte: pick.k, cur: pick.cur, prev: pick.prev, delta, dir,
+      estado: _paTxEstado(delta, c.unit, dir), metodo: c.comp ? metodo.nome : null })
+  }
+  const rikli = PA_RJ_KEYS.filter(k => has(cur, 'rikli_jones/' + k)).map(k => {
+    const c = paCatalogItem('rikli_jones', k), v = _paTxVal(cur, 'rikli_jones/' + k), p = _paTxVal(P, 'rikli_jones/' + k)
+    return { key: k, label: c.label.replace(/ \(opcional\)$/, ''), unit: c.unit, cur: v, prev: p, tendencia: paRikliTendencia(k, p, v) }
+  })
+  const perim = PA_PERIM_ORDER.filter(k => has(cur, 'perimetria/' + k) && has(P, 'perimetria/' + k)).map(k => {
+    const v = _paTxVal(cur, 'perimetria/' + k), p = _paTxVal(P, 'perimetria/' + k), delta = _paR(v - p, 4)
+    const dir = PA_TX_DIR[k] || 0
+    return { key: k, label: paCatalogItem('perimetria', k).label, cur: v, prev: p, delta, dir, estado: _paTxEstado(delta, 'cm', dir) }
+  })
+  const par = (k, unit) => has(cur, k) && has(P, k) ? { cur: _paTxVal(cur, k), prev: _paTxVal(P, k), unit } : null
+  const dobras = {
+    soma: has(cur, '@soma7') && has(P, '@soma7') ? { cur: _paTxVal(cur, '@soma7'), prev: _paTxVal(P, '@soma7'), unit: 'mm', n7: true }
+      : par('resultados/somatorio_dobras', 'mm'),
+    gordura: par('indices/gordura_jp7', '%'),
+  }
+  const bio = { gordura: par('bioimpedancia/gordura_pct', '%'), muscular: par('bioimpedancia/massa_muscular', 'kg'),
+    visceral: par('bioimpedancia/gordura_visceral', 'nivel') }
+  return { hasPrev, prevDate: ctx.prevDate || null, metodo: metodo ? metodo.nome : null, doisLados, cards, rikli, perim, dobras, bio }
+}
+
+// Número com unidade para o texto ("19,8%", "88,8 cm", "17 repetições").
+function _paTxN(v, unit) {
+  const n = paFmt(v, unit === 'índice' ? 3 : 2)
+  if (unit === '%') return n + '%'
+  if (!unit || unit === 'índice' || unit === 'kg/m2' || unit === 'nivel') return n
+  return n + ' ' + ({ reps: 'repetições', passos: 'passos' }[unit] || unit)
+}
+function _paTxD(d, unit) {
+  const a = Math.abs(d)
+  return unit === '%' ? paFmt(a, 2) + (_paR(a, 2) === 1 ? ' ponto' : ' pontos') : _paTxN(a, unit)
+}
+// Verbo: "ganhou/perdeu" para kg, cm e mm; "subiu/desceu" para %, índices e IMC; "manteve" abaixo do limiar.
+function _paTxVerbo(delta, unit) {
+  if (Math.abs(delta) < _paTxLim(unit)) return 'manteve'
+  if (unit === 'kg' || unit === 'cm' || unit === 'mm') return delta > 0 ? 'ganhou' : 'perdeu'
+  return delta > 0 ? 'subiu' : 'desceu'
+}
+const _paTxSelo = e => e === 'melhor' ? ' (melhor)' : e === 'atencao' ? ' (atenção)' : ''
+const _paTxLow = s => s.charAt(0).toLowerCase() + s.slice(1)
+function _paTxClip(s, n) { return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s }
+
+// Campos de texto (rótulos gravados na seção 'textos') e limites.
+const PA_TX_ROTULOS = ['resumo_titulo', 'destaque_1', 'destaque_2', 'destaque_3', 'frase_dobras', 'frase_bio',
+  'frase_perimetria', 'frase_rikli', ...PA_RJ_KEYS.map(k => 'rj_' + k)]
+const PA_TX_LIMITS = { resumo_titulo: 160, outro: 300 }
+const paTxLimit = r => r === 'resumo_titulo' ? PA_TX_LIMITS.resumo_titulo : PA_TX_LIMITS.outro
+const PA_TX_NOMES = { resumo_titulo: 'Frase principal do resumo', destaque_1: 'Destaque 1', destaque_2: 'Destaque 2',
+  destaque_3: 'Destaque 3', frase_dobras: 'Dobras cutâneas', frase_bio: 'Bioimpedância', frase_perimetria: 'Perimetria',
+  frase_rikli: 'Rikli & Jones (geral)',
+  ...Object.fromEntries(PA_RJ_KEYS.map(k => ['rj_' + k, 'Rikli & Jones · ' + (paCatalogItem('rikli_jones', k)?.label || k)])) }
+
+// Rascunhos a partir do modelo. Devolve { textos: { rotulo: texto }, dicas: { rotulo: números } }.
+// Sem comparação, só a frase principal ("Primeira avaliação…"); medida ausente não gera texto.
+function paTextDrafts(model, tratamento) {
+  const textos = Object.fromEntries(PA_TX_ROTULOS.map(r => [r, ''])), dicas = {}
+  const Suj = paSujeito(tratamento, true), suj = paSujeito(tratamento, false)
+  if (!model?.hasPrev) {
+    textos.resumo_titulo = 'Primeira avaliação: referência para as próximas.'
+    return { textos, dicas }
+  }
+  const card = id => model.cards.find(c => c.id === id && c.prev != null)
+  const seta = (p, c, u) => `${_paTxN(p, u)} → ${_paTxN(c, u)}`
+  // Frase principal: massa magra e gordura pelo mesmo método; senão a massa corporal.
+  const livre = card('massa_livre'), gorda = card('massa_gorda'), massa = card('massa_corporal')
+  const parteKg = (c, nome) => {
+    const v = _paTxVerbo(c.delta, 'kg')
+    return v === 'manteve' ? `manteve a ${nome}` : `${v} ${_paTxD(c.delta, 'kg')} de ${nome}`
+  }
+  if (livre && gorda) {
+    textos.resumo_titulo = `${Suj} ${parteKg(livre, 'massa magra')} e ${parteKg(gorda, 'gordura')}.`
+    dicas.resumo_titulo = `Massa magra (${livre.metodo}): ${seta(livre.prev, livre.cur, 'kg')} · massa gorda: ${seta(gorda.prev, gorda.cur, 'kg')}`
+  } else if (massa) {
+    const v = _paTxVerbo(massa.delta, 'kg')
+    textos.resumo_titulo = v === 'manteve' ? `${Suj} manteve a massa corporal.` : `${Suj} ${v} ${_paTxD(massa.delta, 'kg')} de massa corporal.`
+    dicas.resumo_titulo = `Massa corporal: ${seta(massa.prev, massa.cur, 'kg')}`
+  } else if (model.prevDate) textos.resumo_titulo = `Comparação com a avaliação de ${fmtDate(model.prevDate)}.`
+  // Destaques: direção inequívoca primeiro (melhoras, depois atenção), depois neutras; maior variação relativa.
+  const rel = c => Math.abs(c.prev ? c.delta / c.prev : c.delta)
+  const ordem = { melhor: 0, atencao: 1, neutra: 2 }
+  const cands = model.cards.filter(c => c.prev != null && c.estado in ordem)
+    .sort((a, b) => (ordem[a.estado] - ordem[b.estado]) || (rel(b) - rel(a)))
+    .slice(0, 3)
+  cands.forEach((c, i) => {
+    textos['destaque_' + (i + 1)] = `${c.label}: ${_paTxVerbo(c.delta, c.unit)} ${_paTxD(c.delta, c.unit)}, de ${_paTxN(c.prev, c.unit)} para ${_paTxN(c.cur, c.unit)}${_paTxSelo(c.estado)}.`
+    dicas['destaque_' + (i + 1)] = `${c.label}${c.metodo ? ' (' + c.metodo + ')' : ''}: ${seta(c.prev, c.cur, c.unit)}`
+  })
+  // Dobras.
+  const d = model.dobras
+  if (d.soma) {
+    textos.frase_dobras = `A soma das ${d.soma.n7 ? '7 ' : ''}dobras foi de ${_paTxN(d.soma.prev, 'mm')} para ${_paTxN(d.soma.cur, 'mm')}`
+      + (d.gordura ? `, e a gordura (J&P 7) de ${_paTxN(d.gordura.prev, '%')} para ${_paTxN(d.gordura.cur, '%')}` : '') + '.'
+    dicas.frase_dobras = `Soma: ${seta(d.soma.prev, d.soma.cur, 'mm')}${d.gordura ? ' · J&P 7: ' + seta(d.gordura.prev, d.gordura.cur, '%') : ''}`
+  }
+  // Bioimpedância.
+  const b = model.bio, bp = []
+  if (b.gordura) bp.push(['a gordura', b.gordura])
+  if (b.muscular) bp.push(['a massa muscular', b.muscular])
+  if (b.visceral) bp.push(['a gordura visceral', b.visceral])
+  if (bp.length) {
+    const it = bp.map(([n, x], i) => `${n}${i ? '' : ' foi'} de ${_paTxN(x.prev, x.unit)} para ${_paTxN(x.cur, x.unit)}`)
+    const lista = it.length > 1 ? it.slice(0, -1).join(', ') + ' e ' + it[it.length - 1] : it[0]
+    textos.frase_bio = `Na bioimpedância, ${lista}.`
+    dicas.frase_bio = bp.map(([n, x]) => `${n.replace(/^a /, '')}: ${seta(x.prev, x.cur, x.unit)}`).join(' · ')
+  }
+  // Perimetria: cintura primeiro, depois a maior variação; só o que cabe em 300 caracteres.
+  if (model.perim.length) {
+    const mud = model.perim.filter(p => p.estado !== 'manteve')
+      .sort((x, y) => ((y.key === 'cintura') - (x.key === 'cintura')) || (Math.abs(y.delta) - Math.abs(x.delta)))
+    if (!mud.length) textos.frase_perimetria = 'Perímetros mantidos (variação abaixo de 0,1 cm).'
+    else {
+      let s = 'Perimetria: '
+      const partes = []
+      for (const p of mud) {
+        const t = `${_paTxLow(p.label)} ${_paTxVerbo(p.delta, 'cm')} ${_paTxD(p.delta, 'cm')}${_paTxSelo(p.estado)}`
+        if ((s + [...partes, t].join('; ') + '.').length > PA_TX_LIMITS.outro) break
+        partes.push(t)
+      }
+      textos.frase_perimetria = s + partes.join('; ') + '.'
+    }
+    dicas.frase_perimetria = model.perim.slice(0, 4).map(p => `${p.label}: ${seta(p.prev, p.cur, 'cm')}`).join(' · ') + (model.perim.length > 4 ? ' · …' : '')
+  }
+  // Rikli & Jones: um quadro por teste comparado e uma frase geral.
+  const comp = model.rikli.filter(r => r.tendencia)
+  for (const r of comp) {
+    textos['rj_' + r.key] = `${r.label}: de ${_paTxN(r.prev, r.unit)} para ${_paTxN(r.cur, r.unit)} (${_paTxLow(r.tendencia)}).`
+    dicas['rj_' + r.key] = `${seta(r.prev, r.cur, r.unit)} · m = ${_paTxN(PA_RJ_MIN_DELTA[r.key], r.unit)}`
+  }
+  if (comp.length) {
+    const n = t => comp.filter(r => t.includes(r.tendencia)).length
+    const mel = n(['Melhorou muito', 'Melhorou']), man = n(['Manteve']), pio = n(['Piorou'])
+    const it = [mel && `melhorou em ${mel}`, man && `manteve ${man}`, pio && `piorou em ${pio}`].filter(Boolean)
+    const lista = it.length > 1 ? it.slice(0, -1).join(', ') + ' e ' + it[it.length - 1] : it[0]
+    textos.frase_rikli = `No Rikli & Jones, ${suj} ${lista} ${comp.length === 1 ? 'do teste comparado' : `dos ${comp.length} testes comparados`}.`
+    dicas.frase_rikli = `Melhorou: ${mel} · manteve: ${man} · piorou: ${pio}`
+  }
+  for (const r of PA_TX_ROTULOS) textos[r] = _paTxClip(textos[r], paTxLimit(r))
+  return { textos, dicas }
+}
+
+// Assinatura dos números usados no rascunho (FNV-1a de 32 bits, 8 dígitos hex): tratamento,
+// avaliação comparada e os valores das duas datas. Diferente da salva -> "os números mudaram".
+function _paFnv(s) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return h.toString(16).padStart(8, '0')
+}
+function paTextosBase(tratamento, compararCom, cur, prev) {
+  const norm = o => Object.keys(o || {}).sort().map(k => [k, _paR(Number(o[k]), 4)])
+  return _paFnv(JSON.stringify([tratamento || '', compararCom || '', norm(cur), norm(prev)]))
+}
+
+// Bloco recolhível "Textos do relatório" do modal "Dados". tx: { campos, aberto }; visiveis:
+// rótulos a mostrar; dicas: números ao lado de cada campo; notes: avisos. Texto sempre escapado.
+function paTextosHtml(tx, visiveis, dicas = {}, notes = []) {
+  const campos = tx?.campos || {}
+  const n = PA_TX_ROTULOS.filter(r => String(campos[r] || '').trim()).length
+  const warn = notes.filter(Boolean).length ? `<div class="pa-rv-extra-warn">${notes.filter(Boolean).map(escHtml).join('<br>')}</div>` : ''
+  const fields = visiveis.map(r => {
+    const v = String(campos[r] || ''), lim = paTxLimit(r)
+    return `
+      <div class="form-group pa-tx-field">
+        <label for="pa-rv-tx-${r}">${escHtml(PA_TX_NOMES[r] || r)} <span class="pa-rv-count" id="pa-rv-tx-${r}-n">${v.length}/${lim}</span></label>
+        ${dicas[r] ? `<div class="pa-tx-dica">${escHtml(dicas[r])}</div>` : ''}
+        <textarea id="pa-rv-tx-${r}" class="form-control" rows="2" maxlength="${lim}" placeholder="Sem texto" oninput="_paTxSet('${r}', this.value)">${escHtml(v)}</textarea>
+      </div>`
+  }).join('')
+  return `
+    <details class="pa-tx" id="pa-rv-textos"${tx?.aberto ? ' open' : ''} ontoggle="_paTxToggle(this.open)">
+      <summary>Textos do relatório <span class="pa-rv-count">${n ? `${n} preenchido${n === 1 ? '' : 's'}` : 'nenhum'}</span></summary>
+      ${warn}
+      <div class="pa-tx-intro">O app escreve um rascunho com as medidas desta tela e as da avaliação em "Comparar com". Revise antes de publicar: o aluno vê o que estiver salvo.</div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="_paTxGerar()">Gerar rascunho</button>
+      ${fields}
+    </details>`
+}
 // @@pa-text-pure:end
 
 // @@pa-report-pure:begin
@@ -14320,9 +14604,11 @@ function paCompararOpcoes(list, self, atual = null) {
 // assessment_reports.sections pela mesma RPC save_assessment_data. Seção sem "tipo" (antiga ou
 // lida do PDF) conta como relatório. Puro: sem DOM e sem rede, testado em Node.
 // Usa PA_CATALOG (pa-parse-pure) e PA_TRATAMENTOS / PA_COMPARAR_NENHUMA (pa-text-pure).
-const PA_RPT_TIPOS = ['relatorio', 'parecer', 'metas', 'preparo', 'pdf']
+const PA_RPT_TIPOS = ['relatorio', 'parecer', 'metas', 'preparo', 'pdf', 'textos']
 const PA_RPT_TITULOS = { relatorio: 'Relatório do paciente', parecer: 'Parecer do avaliador',
-  metas: 'Metas para a próxima avaliação', preparo: 'Orientações de preparo', pdf: 'Configuração do relatório' }
+  metas: 'Metas para a próxima avaliação', preparo: 'Orientações de preparo', pdf: 'Configuração do relatório',
+  textos: 'Textos do relatório' }
+const _PA_TX_BASE_RE = /^[0-9a-f]{8}$/
 const PA_RPT_LIMITS = { relatorio: 30000, parecer: 1800, preparo: 700, metas: 6, medida: 60, alvo: 120 }
 // O banco aceita até 64 KB (pg_column_size do jsonb). O app mede o JSON em bytes UTF-8 e para
 // em 60 000, com folga para o cabeçalho do jsonb (acento ocupa 2 bytes, emoji 4).
@@ -14337,10 +14623,11 @@ function _paRptRefOk(ref) {
   return extra === undefined && PA_CATALOG.some(c => c.grp === grp && c.key === key)
 }
 
-// { sections } -> { relatorio, parecer, metas: [{ medida, alvo, ref }], preparo, tratamento, compararCom }.
-// tratamento / compararCom ficam null quando não há seção 'pdf' (ou o valor salvo é inválido).
+// { sections } -> { relatorio, parecer, metas: [{ medida, alvo, ref }], preparo, tratamento, compararCom,
+// textos: { rotulo: texto }, textosBase }. tratamento / compararCom ficam null quando não há seção 'pdf'
+// (ou o valor salvo é inválido). Em 'textos', rótulo fora de PA_TX_ROTULOS é ignorado (fase 2b).
 function paReportSplit(report) {
-  const out = { relatorio: '', parecer: '', metas: [], preparo: '', tratamento: null, compararCom: null }
+  const out = { relatorio: '', parecer: '', metas: [], preparo: '', tratamento: null, compararCom: null, textos: {}, textosBase: null }
   const rel = []
   for (const s of Array.isArray(report?.sections) ? report.sections : []) {
     if (!s || typeof s !== 'object') continue
@@ -14352,6 +14639,12 @@ function paReportSplit(report) {
     else if (tipo === 'preparo') out.preparo = txt()
     else if (tipo === 'metas') out.metas = itens.map(i => ({ medida: String(i.rotulo ?? ''), alvo: String(i.texto ?? ''),
       ref: _paRptRefOk(i.ref) ? i.ref : '' }))
+    else if (tipo === 'textos') {
+      for (const i of itens) {
+        if (i.rotulo === 'base' && _PA_TX_BASE_RE.test(String(i.texto))) out.textosBase = i.texto
+        else if (PA_TX_ROTULOS.includes(i.rotulo) && String(i.texto ?? '').trim()) out.textos[i.rotulo] = String(i.texto)
+      }
+    }
     else {
       for (const i of itens) {
         if (i.rotulo === 'tratamento' && PA_TRATAMENTOS.includes(i.texto)) out.tratamento = i.texto
@@ -14364,11 +14657,17 @@ function paReportSplit(report) {
 }
 
 // Partes já validadas -> { sections } na ordem fixa, só com o que foi preenchido; null se vazio.
-// A seção 'pdf' (tratamento e comparação) só vai junto com alguma seção de texto.
+// Ordem: relatório, textos (resumo, fase 2b), parecer, metas, preparo, pdf. A seção 'pdf'
+// (tratamento e comparação) só vai junto com alguma seção de texto; 'base' só junto com algum texto.
 function paReportMerge(p) {
   const one = (tipo, texto) => ({ tipo, titulo: PA_RPT_TITULOS[tipo], itens: [{ rotulo: 'Texto', texto }] })
   const sections = []
   if (p.relatorio) sections.push(one('relatorio', p.relatorio))
+  const tx = PA_TX_ROTULOS.filter(r => p.textos?.[r]).map(r => ({ rotulo: r, texto: p.textos[r] }))
+  if (tx.length) {
+    if (p.textosBase) tx.push({ rotulo: 'base', texto: p.textosBase })
+    sections.push({ tipo: 'textos', titulo: PA_RPT_TITULOS.textos, itens: tx })
+  }
   if (p.parecer) sections.push(one('parecer', p.parecer))
   if (p.metas?.length) sections.push({ tipo: 'metas', titulo: PA_RPT_TITULOS.metas,
     itens: p.metas.map(m => m.ref ? { rotulo: m.medida, texto: m.alvo, ref: m.ref } : { rotulo: m.medida, texto: m.alvo }) })
@@ -14386,7 +14685,8 @@ function paReportMerge(p) {
 function paReportValidate(parts, ctx = {}) {
   const t = v => String(v ?? '').trim()
   const p = { relatorio: t(parts?.relatorio), parecer: t(parts?.parecer), preparo: t(parts?.preparo),
-    tratamento: parts?.tratamento ?? null, compararCom: parts?.compararCom ?? null, metas: [] }
+    tratamento: parts?.tratamento ?? null, compararCom: parts?.compararCom ?? null, metas: [], textos: {},
+    textosBase: _PA_TX_BASE_RE.test(String(parts?.textosBase ?? '')) ? parts.textosBase : null }
   const L = PA_RPT_LIMITS
   if (p.relatorio.length > L.relatorio) return { ok: false, error: `O relatório passa de ${L.relatorio} caracteres.` }
   if (p.parecer.length > L.parecer) return { ok: false, error: `O parecer passa de ${L.parecer} caracteres.` }
@@ -14402,6 +14702,14 @@ function paReportValidate(parts, ctx = {}) {
     if (m.alvo.length > L.alvo) return { ok: false, error: `Meta ${i + 1}: o alvo passa de ${L.alvo} caracteres.` }
   }
   p.metas = metas
+  // Textos do relatório (fase 2b): só rótulos da lista; vazio não grava.
+  const tx = parts?.textos && typeof parts.textos === 'object' ? parts.textos : {}
+  for (const r of PA_TX_ROTULOS) {
+    const v = t(tx[r])
+    if (!v) continue
+    if (v.length > paTxLimit(r)) return { ok: false, error: `"${PA_TX_NOMES[r]}" passa de ${paTxLimit(r)} caracteres.` }
+    p.textos[r] = v
+  }
   if (p.tratamento != null && !PA_TRATAMENTOS.includes(p.tratamento)) return { ok: false, error: 'Tratamento inválido.' }
   if (p.compararCom != null && p.compararCom !== PA_COMPARAR_NENHUMA) {
     const ids = Array.isArray(ctx.compararIds) ? ctx.compararIds : []
@@ -16154,9 +16462,14 @@ function _paOpenReview(a, st) {
   _paReview.tratamentoTocado = false
   _paReview.ex = { parecer: ex.parecer, preparo: ex.preparo, metas: ex.metas.map(m => ({ ...m })),
                    tratamento: ex.tratamento || PA_TRATAMENTO_PADRAO, compararCom: cmp.valor }
+  // Fase 2b: textos do relatório. Abre o bloco se já houver texto; confere a assinatura dos números.
+  _paReview.tx = { campos: { ...(ex.textos || {}) }, base: ex.textosBase || null, aberto: Object.keys(ex.textos || {}).length > 0,
+                   notes: [], dicas: {}, prevCache: {} }
   _renderPaReview()
   _renderPaReviewExtras()
+  _renderPaTextos()
   document.getElementById('pa-review-modal').style.display = 'flex'
+  _paTxConferir(_paReview)
   // Sem tratamento salvo: usa o da avaliação comparada (a anterior), se ele não for trocado antes.
   if (!ex.tratamento && _isUuid(cmp.padrao)) {
     const st0 = _paReview
@@ -16227,12 +16540,105 @@ function _paPreparoPadrao() {
   _paExSet('preparo', PA_PREPARO_PADRAO)
 }
 
+// ── Fase 2b: textos do relatório ──
+// Valores da tela agora (digitados + índices calculados), como { 'grp/key': número }.
+function _paTxCurVals(st) {
+  _paRecalc()
+  const vals = _paReviewVals(st.rows)
+  for (const r of st.rows) {
+    if (r.grp !== 'indices' || r.value === '') continue
+    const v = paNum(r.value)
+    if (v != null) vals['indices/' + r.key] = v
+  }
+  return vals
+}
+
+// Medidas salvas da avaliação comparada (cache por id). null sem comparação. Lança o erro.
+async function _paTxPrevVals(st, id) {
+  if (!_isUuid(id)) return null
+  if (st.tx.prevCache[id]) return st.tx.prevCache[id]
+  const { data, error } = await sb.from('assessment_measurements').select('grp, key, value').eq('assessment_id', id)
+  if (error) throw error
+  const vals = {}
+  for (const m of data || []) {
+    const v = Number(m.value)
+    if (m.value != null && Number.isFinite(v)) vals[m.grp + '/' + m.key] = v
+  }
+  st.tx.prevCache[id] = vals
+  return vals
+}
+
+async function _paTxModel(st) {
+  const id = st.ex.compararCom, cur = _paTxCurVals(st)
+  const prev = await _paTxPrevVals(st, id)
+  const alvo = _isUuid(id) ? _paList.find(a => a.id === id) : null
+  return { model: paSummaryModel(cur, prev, { prevDate: alvo?.assessed_at || null }),
+           base: paTextosBase(st.ex.tratamento, id, cur, prev) }
+}
+
+// Rótulos que aparecem: os gerais sempre; cada teste do Rikli só se tiver valor na tela ou texto salvo.
+function _paTxVisiveis(st) {
+  const cur = _paTxCurVals(st)
+  return PA_TX_ROTULOS.filter(r => !r.startsWith('rj_') || cur['rikli_jones/' + r.slice(3)] != null || String(st.tx.campos[r] || '').trim())
+}
+
+function _renderPaTextos() {
+  const st = _paReview, box = document.getElementById('pa-review-textos')
+  if (!st || !box) return
+  box.innerHTML = paTextosHtml(st.tx, _paTxVisiveis(st), st.tx.dicas, st.tx.notes)
+}
+
+// Ao abrir: calcula os números (dicas) e avisa se mudaram desde o rascunho salvo.
+async function _paTxConferir(st) {
+  try {
+    const r = await _paTxModel(st)
+    if (_paReview !== st) return
+    st.tx.dicas = paTextDrafts(r.model, st.ex.tratamento).dicas
+    const temTexto = Object.values(st.tx.campos).some(v => String(v || '').trim())
+    if (temTexto && st.tx.base && st.tx.base !== r.base)
+      st.tx.notes = ['Os números mudaram desde o rascunho dos textos (medidas, avaliação comparada ou tratamento): use "Gerar rascunho" para refazer.']
+    _renderPaTextos()
+  } catch { /* sem as dicas: os textos continuam editáveis */ }
+}
+
+function _paTxToggle(open) { if (_paReview?.tx) _paReview.tx.aberto = !!open }
+
+function _paTxSet(rotulo, value) {
+  const st = _paReview
+  if (!st?.tx || !PA_TX_ROTULOS.includes(rotulo)) return
+  st.tx.campos[rotulo] = String(value ?? '')
+  const n = document.getElementById(`pa-rv-tx-${rotulo}-n`)
+  if (n) n.textContent = `${st.tx.campos[rotulo].length}/${paTxLimit(rotulo)}`
+}
+
+// "Gerar rascunho": preenche os campos vazios; texto já preenchido e diferente só é trocado com confirmação.
+async function _paTxGerar() {
+  const st = _paReview
+  if (!st?.tx) return
+  let r
+  try { r = await _paTxModel(st) }
+  catch (err) { toast('Erro ao carregar a avaliação comparada: ' + _paErrMsg(err), 'error'); return }
+  if (_paReview !== st) return
+  const { textos, dicas } = paTextDrafts(r.model, st.ex.tratamento)
+  const cheio = k => String(st.tx.campos[k] || '').trim()
+  const editados = PA_TX_ROTULOS.filter(k => cheio(k) && cheio(k) !== textos[k])
+  const trocar = !editados.length || confirm(`${editados.length === 1 ? '1 texto já preenchido muda' : `${editados.length} textos já preenchidos mudam`} com o rascunho novo. Trocar? (Cancelar preenche só os campos vazios.)`)
+  for (const k of PA_TX_ROTULOS) if (trocar || !cheio(k)) st.tx.campos[k] = textos[k] || ''
+  st.tx.base = r.base
+  st.tx.dicas = dicas
+  st.tx.notes = r.model.hasPrev ? [] : ['Sem avaliação para comparar: o rascunho tem só a frase principal.']
+  st.tx.aberto = true
+  _renderPaTextos()
+}
+
 function closePaReview() {
   document.getElementById('pa-review-modal').style.display = 'none'
   document.getElementById('pa-review-body').innerHTML = ''
   document.getElementById('pa-review-report').value = ''
   const extras = document.getElementById('pa-review-extras')
   if (extras) extras.innerHTML = ''
+  const textos = document.getElementById('pa-review-textos')
+  if (textos) textos.innerHTML = ''
   _paReview = null
 }
 
@@ -16425,11 +16831,12 @@ async function savePaReview() {
 
   // Relatório em seções (fase 2a): relatório, parecer, metas, preparo e configuração do PDF.
   // paReportValidate confere os limites e o tamanho em bytes UTF-8 antes de ir para o banco.
-  const v = paReportValidate({ relatorio: document.getElementById('pa-review-report').value, ...st.ex },
+  const v = paReportValidate({ relatorio: document.getElementById('pa-review-report').value, ...st.ex,
+    textos: st.tx?.campos, textosBase: st.tx?.base },
     { selfId: st.assessmentId, compararIds: (st.cmp?.opcoes || []).map(o => o.id) })
   if (!v.ok) { toast(v.error, 'error'); return }
   const report = v.report
-  if (!payload.rows.length && !report) { toast('Nada para salvar: preencha ao menos um valor, o relatório, o parecer, as metas ou o preparo.', 'error'); return }
+  if (!payload.rows.length && !report) { toast('Nada para salvar: preencha ao menos um valor, o relatório, os textos, o parecer, as metas ou o preparo.', 'error'); return }
 
   const out = payload.rows.filter(r => paRangeWarn(r)).length
   const msgs = []
@@ -16978,10 +17385,25 @@ function myPaDataModel(kind, measurements) {
 
 // Relatório salvo: [{ tipo?, titulo, itens: [{ rotulo, texto }] }] -> blocos para a tela, na ordem
 // gravada. Metas viram lista { medida, alvo }; a seção 'pdf' (tratamento e comparação) não aparece.
+// 'textos' (fase 2b) vira o bloco "Resumo da avaliação" { resumo: { titulo, destaques, frases, rikli } },
+// sem a assinatura 'base' e sem rótulos fora da lista.
 function myPaReportBlocks(report) {
   const out = []
   for (const s of report?.sections || []) {
     if (!s || s.tipo === 'pdf') continue
+    if (s.tipo === 'textos') {
+      const tx = {}
+      for (const i of Array.isArray(s.itens) ? s.itens : []) {
+        const v = String(i?.texto ?? '').trim()
+        if (i && PA_TX_ROTULOS.includes(i.rotulo) && v) tx[i.rotulo] = v
+      }
+      const pick = rs => rs.map(r => tx[r]).filter(Boolean)
+      const resumo = { titulo: tx.resumo_titulo || '', destaques: pick(['destaque_1', 'destaque_2', 'destaque_3']),
+        frases: pick(['frase_dobras', 'frase_bio', 'frase_perimetria', 'frase_rikli']), rikli: pick(PA_RJ_KEYS.map(k => 'rj_' + k)) }
+      if (resumo.titulo || resumo.destaques.length || resumo.frases.length || resumo.rikli.length)
+        out.push({ title: 'Resumo da avaliação', resumo })
+      continue
+    }
     if (s.tipo === 'metas') {
       const items = (s.itens || []).map(i => ({ medida: String(i?.rotulo || '').trim(), alvo: String(i?.texto || '').trim() }))
         .filter(m => m.medida || m.alvo)
@@ -16996,9 +17418,12 @@ function myPaReportBlocks(report) {
 
 // Blocos -> HTML do painel do aluno. Todo texto livre passa por escHtml.
 function myPaReportHtml(blocks) {
+  const lista = xs => xs.length ? `<ul class="my-pa-metas">${xs.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>` : ''
   return (blocks || []).map(b => `
     <div class="my-pa-group">${escHtml(b.title)}</div>
-    ${b.items
+    ${b.resumo
+      ? `${b.resumo.titulo ? `<div class="my-pa-resumo">${escHtml(b.resumo.titulo)}</div>` : ''}${lista(b.resumo.destaques)}${b.resumo.frases.map(f => `<div class="my-pa-report">${escHtml(f)}</div>`).join('')}${lista(b.resumo.rikli)}`
+      : b.items
       ? `<ul class="my-pa-metas">${b.items.map(m => `<li><strong>${escHtml(m.medida)}</strong>${m.alvo ? ': ' + escHtml(m.alvo) : ''}</li>`).join('')}</ul>`
       : `<div class="my-pa-report">${escHtml(b.text)}</div>`}`).join('')
 }
