@@ -14308,7 +14308,9 @@ function paCompararOpcoes(list, self, atual = null) {
   const padrao = prev ? prev.id : PA_COMPARAR_NENHUMA
   if (atual === PA_COMPARAR_NENHUMA) return { opcoes, padrao, valor: atual, aviso: '' }
   if (atual && opcoes.some(o => o.id === atual)) return { opcoes, padrao, valor: atual, aviso: '' }
-  const aviso = atual ? 'A avaliação escolhida para comparar não existe mais: voltou para a anterior mais recente.' : ''
+  const aviso = !atual ? ''
+    : prev ? 'A avaliação escolhida para comparar não existe mais: voltou para a anterior mais recente.'
+    : 'A avaliação escolhida para comparar não existe mais: ficou sem comparação.'
   return { opcoes, padrao, valor: padrao, aviso }
 }
 // @@pa-text-pure:end
