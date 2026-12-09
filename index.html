@@ -13392,7 +13392,7 @@ async function _paCmpRender() {
   const cur = [...st.selected]
   const { cols, rows } = paCompare(_paList.filter(a => cur.includes(a.id)), st.meas)
   if (!rows.length) { body.innerHTML = '<div class="tpl-empty-folder" style="margin-top:.75rem">As avaliações marcadas não têm medidas salvas.</div>'; return }
-  const arrow = t => t === 'melhor' ? '▲ melhor' : t === 'pior' ? '▼ pior' : t === 'igual' ? '= igual' : ''
+  const arrow = t => paTrendLabel(t)
   let lastGrp = null
   const trs = rows.map(r => {
     const head = r.grp !== lastGrp ? `<tr class="pa-cmp-grp"><td colspan="${cols.length + 1}">${escHtml(PA_GROUP_TITLES[r.grp] || r.grp)}</td></tr>` : ''
@@ -13403,7 +13403,8 @@ async function _paCmpRender() {
       const d = c.delta == null ? '' : `<span class="pa-cmp-d"><span${cls}>${c.delta > 0 ? '+' : ''}${escHtml(paFmt(c.delta))}${arrow(c.trend) ? ' ' + arrow(c.trend) : ''}</span> · antes ${escHtml(paFmt(c.prev))}</span>`
       return `<td><strong>${escHtml(paFmt(c.value))}</strong>${d}</td>`
     }).join('')
-    return `${head}<tr><td>${escHtml(r.label)} <span class="evo-muted">${escHtml(r.unit)}</span></td>${tds}</tr>`
+    const unit = paUnitLabel(r.grp, r.key, r.unit)
+    return `${head}<tr><td>${escHtml(r.label)}${unit ? ` <span class="evo-muted">${escHtml(unit)}</span>` : ''}</td>${tds}</tr>`
   }).join('')
   body.innerHTML = `<div class="pa-cmp-wrap"><table class="pa-cmp">
     <thead><tr><th>Medida</th>${cols.map(a => `<th>${escHtml(fmtDate(a.assessed_at))}<span class="pa-cmp-d">${escHtml(a.title)}</span></th>`).join('')}</tr></thead>
@@ -14135,7 +14136,7 @@ function paCalcIndices(vals, ctx = {}) {
 // Faixas de risco (só informativas). nivel: 'ok' | 'atencao' | 'alto' | null (sem dado).
 function paRisk(key, v, sex) {
   if (typeof v !== 'number' || !Number.isFinite(v)) return null
-  const f = n => String(n).replace('.', ',')
+  const f = n => n.toFixed(2).replace('.', ',')   // limites sempre com 2 casas (0,90 / 0,85 / 0,50)
   if (key === 'imc') {
     if (v < 18.5) return { nivel: 'atencao', texto: 'abaixo do peso (OMS: < 18,5)' }
     if (v < 25)   return { nivel: 'ok',      texto: 'peso normal (OMS: 18,5–24,9)' }
@@ -14149,7 +14150,7 @@ function paRisk(key, v, sex) {
     if (lim == null) return { nivel: null, texto: 'informe o sexo para classificar' }
     return v >= lim ? { nivel: 'alto', texto: `risco aumentado (≥ ${f(lim)})` } : { nivel: 'ok', texto: `adequado (< ${f(lim)})` }
   }
-  if (key === 'rce') return v >= 0.5 ? { nivel: 'alto', texto: 'risco aumentado (≥ 0,50)' } : { nivel: 'ok', texto: 'adequado (< 0,50)' }
+  if (key === 'rce') return v >= 0.5 ? { nivel: 'alto', texto: `risco aumentado (≥ ${f(0.5)})` } : { nivel: 'ok', texto: `adequado (< ${f(0.5)})` }
   if (key === 'conicidade') return v > 1.25 ? { nivel: 'alto', texto: 'acima de 1,25' } : { nivel: 'ok', texto: 'até 1,25' }
   if (key === 'gordura_pct' || key === 'gordura_jp7') {
     if (v < 13)  return { nivel: 'atencao', texto: 'abaixo da faixa (13–24%)' }
@@ -14180,12 +14181,13 @@ function paRikliSituacao(key, v, lo, hi) {
 
 // Direção de melhora no comparativo: 1 = subir é melhor, -1 = descer é melhor, 0 = neutra.
 const PA_DIR_UP_KEYS   = new Set(['massa_livre_gordura', 'massa_livre_gordura_pct', 'massa_magra', 'massa_livre',
-  'massa_muscular', 'massa_muscular_pct', 'sentar_alcancar', 'alcancar_costas'])
+  'massa_muscular', 'massa_muscular_pct', 'sentar_alcancar', 'alcancar_costas', 'caminhada_6min'])
 const PA_DIR_DOWN_KEYS = new Set(['gordura_pct', 'gordura_jp7', 'massa_gorda', 'gordura_visceral',
-  'imc', 'rcq', 'rce', 'conicidade'])
+  'imc', 'rcq', 'rce', 'conicidade', 'somatorio_dobras'])
 function paDirection(grp, key, unit) {
   if (unit === 'reps' || unit === 'passos') return 1
   if (unit === 's') return -1
+  if (grp === 'adipometria') return -1          // dobras cutâneas: descer é melhor
   if (grp === 'perimetria') return key === 'cintura' || key === 'abdomen' ? -1 : 0
   if (PA_DIR_UP_KEYS.has(key)) return 1
   if (PA_DIR_DOWN_KEYS.has(key)) return -1
@@ -14232,6 +14234,18 @@ function paCompare(assessments, meas) {
       return { grp: r.grp, key: r.key, label: r.label, unit: r.unit, dir, cells }
     })
   return { cols, rows }
+}
+
+// Texto da tendência no comparativo (sem seta: "descer" pode ser melhora).
+function paTrendLabel(t) {
+  return t === 'melhor' ? '✓ melhor' : t === 'pior' ? '✗ pior' : t === 'igual' ? '= igual' : ''
+}
+
+// Unidade para mostrar: RCQ, RCE e conicidade são adimensionais (sem unidade).
+const PA_NO_UNIT_KEYS = new Set(['rcq', 'rce', 'conicidade'])
+function paUnitLabel(grp, key, unit) {
+  if (grp === 'indices' && PA_NO_UNIT_KEYS.has(key)) return ''
+  return unit && !['qual', 'un'].includes(unit) ? unit : ''
 }
 
 // Número para a tela, com vírgula (até 3 casas, sem zeros sobrando).
@@ -16631,7 +16645,7 @@ function myPaDataModel(kind, measurements) {
       return {
         label: String(m.label || ''),
         value: myPaValueText(mm),
-        unit: m.unit && !['qual', 'un'].includes(m.unit) ? m.unit : '',
+        unit: exam ? (m.unit && !['qual', 'un'].includes(m.unit) ? m.unit : '') : paUnitLabel(m.grp, m.key, m.unit),
         ref: exam ? exRefLabel(mm) : '',
         state: exam ? exRangeState(mm) : null,
       }
