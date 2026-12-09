@@ -16585,7 +16585,15 @@ function _paTxVisiveis(st) {
 function _renderPaTextos() {
   const st = _paReview, box = document.getElementById('pa-review-textos')
   if (!st || !box) return
-  box.innerHTML = paTextosHtml(st.tx, _paTxVisiveis(st), st.tx.dicas, st.tx.notes)
+  st.tx.visiveis = _paTxVisiveis(st)
+  box.innerHTML = paTextosHtml(st.tx, st.tx.visiveis, st.tx.dicas, st.tx.notes)
+}
+
+// Redesenha o bloco de textos só quando a lista de campos muda (o texto digitado fica em st.tx).
+function _paTxRefreshVisiveis() {
+  const st = _paReview
+  if (!st?.tx) return
+  if (_paTxVisiveis(st).join() !== (st.tx.visiveis || []).join()) _renderPaTextos()
 }
 
 // Ao abrir: calcula os números (dicas) e avisa se mudaram desde o rascunho salvo.
@@ -16794,6 +16802,8 @@ function _paReviewSet(i, field, val) {
   r[field] = val
   if (!r.custom) _paUpdateInfo(i)
   if (field === 'value') _paRefreshCalc()
+  // Fase 2b: um teste do Rikli & Jones que ganha ou perde valor muda os campos do bloco de textos.
+  if (field === 'value' && r.grp === 'rikli_jones') _paTxRefreshVisiveis()
   const w = _paRowWarn(r)
   document.getElementById(`pa-rv-row-${i}`)?.classList.toggle('pa-rv-bad', !!w)
   const el = document.getElementById(`pa-rv-warn-${i}`)
