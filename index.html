@@ -2799,71 +2799,185 @@
     @font-face { font-family: 'INFIT Inter'; font-weight: 500; font-style: normal; font-display: block; src: url('assets/fonts/inter-latin-500-normal.woff2') format('woff2'); }
     @font-face { font-family: 'INFIT Inter'; font-weight: 600; font-style: normal; font-display: block; src: url('assets/fonts/inter-latin-600-normal.woff2') format('woff2'); }
     #apdf-root { position: fixed; left: -10000px; top: 0; width: 210mm; visibility: hidden; pointer-events: none;
-                 --infit-azul: #1B4F9B; --infit-verde: #0D8C93; --apdf-tinta: #1d2433; --apdf-cinza: #5b6577;
-                 --apdf-linha: #dde3ec; --apdf-ambar: #A15C07; }
+                 --infit-azul: #1B4F9B; --infit-verde: #0D8C93; --infit-lima: #D2DF1E; --infit-laranja: #D9731F;
+                 --infit-pessego: #F2D8BF; --infit-laranja-claro: #F0B17B; --infit-caixa: #EEF2F6;
+                 --apdf-tinta: #1d2433; --apdf-preto: #111827; --apdf-cinza: #5b6577; --apdf-linha: #dde3ec; }
     .apdf-page { position: relative; width: 210mm; height: 296.5mm; overflow: hidden; box-sizing: border-box;
                  background: #fff; color: var(--apdf-tinta); font-family: 'INFIT Inter', 'Segoe UI', Arial, sans-serif;
                  font-size: 10pt; line-height: 1.45; text-align: left; break-after: page; page-break-after: always;
                  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .apdf-page:last-child { break-after: auto; page-break-after: auto; }
     .apdf-page * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .apdf-band { height: 4mm; background: linear-gradient(90deg, var(--infit-azul), var(--infit-verde)); }
-    .apdf-head { position: relative; height: 34mm; padding: 8mm 15mm 0; }
-    .apdf-kicker { font: 600 8pt/1.2 'INFIT Montserrat', Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase;
-                   color: var(--infit-verde); max-width: 120mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .apdf-h { font: 800 20pt/1.15 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); margin: 1.5mm 0 0; max-width: 125mm; }
-    .apdf-equip { position: absolute; right: 15mm; top: 4mm; height: 26mm; max-width: 50mm; object-fit: contain; }
-    .apdf-logo-s { position: absolute; right: 15mm; top: 8mm; height: 16mm; max-width: 20mm; object-fit: contain; }
-    .apdf-body { height: 246mm; overflow: hidden; padding: 0 15mm; }
+    .apdf-head { position: absolute; left: 15mm; right: 15mm; top: 0; height: 20mm; padding-bottom: 2.4mm; display: flex;
+                 justify-content: space-between; align-items: flex-end; gap: 6mm; border-bottom: .6mm solid var(--infit-azul); }
+    .apdf-h { margin: 0; font: 700 8.5pt/1.2 'INFIT Montserrat', Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase;
+              color: var(--infit-azul); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .apdf-meta { font-size: 8pt; color: var(--apdf-cinza); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 85mm; flex: none; }
+    .apdf-body { position: absolute; left: 15mm; right: 15mm; top: 26mm; height: 250mm; overflow: hidden; }
     .apdf-compacto .apdf-body { font-size: 9pt; }
-    .apdf-foot { position: absolute; left: 15mm; right: 15mm; bottom: 6mm; padding-top: 2mm; border-top: .3mm solid var(--apdf-linha);
-                 font: 600 8pt/1.2 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-cinza); text-align: right; letter-spacing: .06em; }
-    .apdf-capa-top { height: 112mm; padding: 26mm 15mm 0; color: #fff; background: linear-gradient(135deg, var(--infit-azul), var(--infit-verde)); }
-    .apdf-capa-k { font: 600 9pt/1.2 'INFIT Montserrat', Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; opacity: .9; }
-    .apdf-capa-nome { font: 800 28pt/1.12 'INFIT Montserrat', Arial, sans-serif; margin: 5mm 0 4mm; overflow-wrap: anywhere; max-height: 64mm; overflow: hidden; }
-    .apdf-capa-data { font: 600 11pt/1.3 'INFIT Montserrat', Arial, sans-serif; }
-    .apdf-capa-info { margin: 12mm 15mm 0; display: grid; grid-template-columns: 38mm 1fr; gap: 3mm 4mm; max-width: 125mm; }
-    .apdf-capa-info dt { font: 600 8pt/1.5 'INFIT Montserrat', Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--infit-verde); }
-    .apdf-capa-info dd { margin: 0; font-size: 11pt; overflow-wrap: anywhere; max-height: 16mm; overflow: hidden; }
-    .apdf-capa-logo { position: absolute; right: 14mm; bottom: 18mm; width: 46mm; height: auto; }
-    .apdf-capa-mono { position: absolute; right: 14mm; bottom: 22mm; font: 800 30pt/1 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); }
-    .apdf-lead { font: 700 13pt/1.35 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); margin: 0 0 4mm; overflow-wrap: anywhere; }
-    .apdf-sub { font: 700 10.5pt/1.3 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); margin: 0 0 2mm; }
-    .apdf-lista { margin: 0 0 4mm; padding: 0; list-style: none; }
+    .apdf-foot { position: absolute; left: 15mm; right: 15mm; bottom: 8mm; padding-top: 2mm; border-top: .3mm solid var(--apdf-linha);
+                 display: flex; justify-content: space-between; align-items: baseline; gap: 6mm; font-size: 7.5pt; color: var(--apdf-cinza); }
+    .apdf-foot span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .apdf-foot b { flex: none; font: italic 800 8.5pt/1.2 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); letter-spacing: .04em; }
+    /* capa */
+    .apdf-capa-fundo { position: absolute; left: 0; top: 0; width: 210mm; height: 182mm;
+                       background: linear-gradient(150deg, var(--infit-azul) 0%, #155F9A 45%, var(--infit-verde) 100%); }
+    .apdf-capa-onda { position: absolute; left: 0; top: 150mm; width: 210mm; height: 34mm; display: block; }
+    .apdf-capa-top { position: absolute; left: 15mm; right: 15mm; top: 16mm; display: flex; justify-content: space-between; color: #fff;
+                     font: 700 9pt/1.2 'INFIT Montserrat', Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; }
+    .apdf-capa-aluno { position: absolute; left: 15mm; right: 15mm; top: 52mm; color: #fff; }
+    .apdf-capa-k { font: 700 9pt/1.2 'INFIT Montserrat', Arial, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: var(--infit-lima); }
+    .apdf-capa-nome { margin: 3mm 0 0; font-family: 'INFIT Montserrat', Arial, sans-serif; font-weight: 800; line-height: 1.02; letter-spacing: -.01em;
+                      max-height: 2.1em; overflow: hidden; overflow-wrap: anywhere; }
+    .apdf-capa-lima { width: 24mm; height: 1.6mm; background: var(--infit-lima); margin: 6mm 0 4mm; border-radius: .8mm; }
+    .apdf-capa-cmp { font: 600 11pt/1.35 'INFIT Montserrat', Arial, sans-serif; opacity: .95; }
+    .apdf-capa-info { position: absolute; left: 15mm; top: 194mm; width: 112mm; }
+    .apdf-capa-rot { font: 700 8pt/1.2 'INFIT Montserrat', Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--infit-azul); margin: 0 0 1.5mm; }
+    .apdf-capa-obj { font-size: 11pt; line-height: 1.4; margin: 0 0 8mm; max-height: 31mm; overflow: hidden; overflow-wrap: anywhere; }
+    .apdf-capa-av { font: 700 12pt/1.3 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); overflow-wrap: anywhere; }
+    .apdf-capa-avi { font-size: 9.5pt; color: var(--apdf-cinza); margin-top: .8mm; }
+    .apdf-capa-logo { position: absolute; right: 14mm; bottom: 16mm; width: 62mm; height: auto; }
+    .apdf-capa-mono { position: absolute; right: 14mm; bottom: 20mm; font: 800 34pt/1 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); }
+    /* abertura das seções */
+    .apdf-abre { margin: 0 0 5mm; }
+    .apdf-abre-img { display: grid; grid-template-columns: 1fr 52mm; gap: 6mm; align-items: start; min-height: 40mm; }
+    .apdf-titulo { margin: 0 0 2.5mm; font: 800 22pt/1.12 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); overflow-wrap: anywhere; }
+    .apdf-lead { margin: 0 0 3mm; font: 800 26pt/1.15 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); overflow-wrap: anywhere; }
+    .apdf-intro { margin: 0; color: var(--apdf-cinza); overflow-wrap: anywhere; }
+    .apdf-equip { width: 52mm; max-height: 40mm; object-fit: contain; justify-self: end; }
+    .apdf-sub { font: 700 10.5pt/1.3 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); margin: 0 0 2.5mm; }
+    .apdf-caps { font-size: 8pt; letter-spacing: .14em; text-transform: uppercase; }
+    .apdf-p { margin: 0 0 4mm; white-space: pre-line; overflow-wrap: anywhere; }
+    .apdf-nota { margin: 0 0 3mm; font-size: 8pt; line-height: 1.4; color: var(--apdf-cinza); overflow-wrap: anywhere; }
+    .apdf-lista { margin: 0; padding: 0; list-style: none; }
     .apdf-lista li { position: relative; padding-left: 5mm; margin: 0 0 1.5mm; overflow-wrap: anywhere; }
     .apdf-lista li::before { content: ''; position: absolute; left: 0; top: 1.8mm; width: 2mm; height: 2mm; border-radius: 50%; background: var(--infit-verde); }
-    .apdf-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 0 0 4mm; }
-    .apdf-card { height: 24mm; border: .3mm solid var(--apdf-linha); border-top: 1.2mm solid var(--infit-azul); border-radius: 2mm; padding: 2mm 2.5mm; overflow: hidden; }
-    .apdf-card-l { font: 600 7pt/1.3 'INFIT Montserrat', Arial, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--apdf-cinza); }
-    .apdf-card-v { font: 700 15pt/1.25 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); margin-top: 1mm; white-space: nowrap; }
-    .apdf-card-v small { font-size: 8pt; margin-left: .8mm; color: var(--apdf-cinza); }
-    .apdf-card-d { font-size: 7.5pt; line-height: 1.3; margin-top: .8mm; color: var(--apdf-cinza); }
-    .apdf-frase { border-left: 1.2mm solid var(--infit-verde); background: #F1F8F8; border-radius: 0 2mm 2mm 0; padding: 2.5mm 3.5mm; margin: 0 0 4mm; overflow-wrap: anywhere; }
-    .apdf-p { margin: 0 0 4mm; white-space: pre-line; overflow-wrap: anywhere; }
-    .apdf-tab { width: 100%; border-collapse: collapse; margin: 0 0 4mm; font-size: 9pt; line-height: 1.3; }
-    .apdf-tab th { background: #EEF3FA; color: var(--infit-azul); font: 600 7pt/1.3 'INFIT Montserrat', Arial, sans-serif; text-transform: uppercase;
-                   letter-spacing: .05em; text-align: left; padding: 1.8mm 2mm; }
-    .apdf-tab td { padding: 1.3mm 2mm; border-bottom: .25mm solid var(--apdf-linha); vertical-align: middle; height: 7.2mm; overflow-wrap: anywhere; }
-    .apdf-tab .apdf-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .apdf-tab tr { break-inside: avoid; page-break-inside: avoid; }
-    .apdf-melhor, .apdf-ok { color: var(--infit-verde); font-weight: 600; }
-    .apdf-pior, .apdf-alto, .apdf-atencao { color: var(--apdf-ambar); font-weight: 600; }
+    /* cartões e selos de variação */
+    .apdf-cards { display: grid; gap: 3mm; margin: 0 0 5mm; }
+    .apdf-cards-3 { grid-template-columns: repeat(3, 1fr); }
+    .apdf-cards-4 { grid-template-columns: repeat(4, 1fr); }
+    .apdf-card { height: 28mm; background: var(--infit-caixa); border-radius: 2.5mm; padding: 2.6mm 3mm; overflow: hidden; }
+    .apdf-card-l { font: 700 7pt/1.3 'INFIT Montserrat', Arial, sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--apdf-cinza);
+                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .apdf-card-v { font: 800 19pt/1.2 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); margin-top: .8mm; white-space: nowrap; }
+    .apdf-card-v small { font-size: 9pt; font-weight: 700; margin-left: 1mm; color: var(--apdf-cinza); }
+    .apdf-card-d { margin-top: 1.2mm; display: flex; align-items: center; gap: 2mm; white-space: nowrap; }
+    .apdf-badge { display: inline-block; border-radius: 99px; padding: .3mm 2mm; font: 700 7.5pt/1.4 'INFIT Montserrat', Arial, sans-serif; color: #fff; white-space: nowrap; }
+    .apdf-badge.apdf-melhor { background: var(--infit-verde); }
+    .apdf-badge.apdf-pior { background: var(--infit-laranja); }
+    .apdf-badge.apdf-neutra { background: #8A94A6; }
+    .apdf-badge.apdf-melhor, .apdf-badge.apdf-pior, .apdf-badge.apdf-neutra { color: #fff; }
+    .apdf-antes { font-size: 7.5pt; color: var(--apdf-cinza); }
+    .apdf-melhor, .apdf-verde { color: var(--infit-verde); font-weight: 600; }
+    .apdf-pior, .apdf-laranja { color: var(--infit-laranja); font-weight: 600; }
+    .apdf-laranja-claro { color: #B8641C; font-weight: 600; }
     .apdf-neutra, .apdf-igual { color: var(--apdf-cinza); }
-    .apdf-selo { display: inline-block; white-space: nowrap; border: .3mm solid currentColor; border-radius: 99px; padding: .3mm 2mm;
-                 font: 600 7.5pt/1.4 'INFIT Montserrat', Arial, sans-serif; }
-    .apdf-selo-ref { color: var(--infit-verde); }
-    .apdf-selo-melhorou_muito, .apdf-selo-melhorou { color: var(--infit-azul); }
-    .apdf-selo-manteve, .apdf-selo-nenhum { color: var(--apdf-cinza); }
-    .apdf-selo-piorou, .apdf-selo-atencao { color: var(--apdf-ambar); }
-    .apdf-svg { display: block; margin: 0 0 1mm; }
+    /* caixas */
+    .apdf-caixa { border-radius: 2.5mm; padding: 3.5mm 4mm; margin: 0 0 4mm; overflow-wrap: anywhere; }
+    .apdf-caixa p { margin: 0 0 1.5mm; }
+    .apdf-caixa p:last-child { margin: 0; }
+    .apdf-caixa-cinza { background: var(--infit-caixa); }
+    .apdf-caixa-pessego { background: var(--infit-pessego); }
+    .apdf-caixas-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: start; }
+    .apdf-bal-l { display: grid; grid-template-columns: 48mm 1fr 22mm; align-items: center; gap: 3mm; margin: 0 0 2.5mm; }
+    .apdf-bal-l b { text-align: right; font: 800 11pt/1.2 'INFIT Montserrat', Arial, sans-serif; }
+    .apdf-bal-bar { height: 5mm; background: #fff; border-radius: 1.2mm; overflow: hidden; }
+    .apdf-bal-bar i { display: block; height: 100%; border-radius: 1.2mm; }
+    .apdf-b-livre { background: var(--infit-verde); }
+    .apdf-b-gorda { background: var(--infit-laranja); }
+    /* destaques */
+    .apdf-dest { margin: 0; padding: 0; list-style: none; }
+    .apdf-dest li { display: grid; grid-template-columns: 8mm 1fr; gap: 3mm; margin: 0 0 3mm; align-items: start; }
+    .apdf-dest p { margin: .6mm 0 0; overflow-wrap: anywhere; }
+    .apdf-dest b { color: var(--apdf-preto); }
+    .apdf-dest-n { width: 7mm; height: 7mm; border-radius: 50%; background: var(--infit-azul); color: #fff; display: flex; align-items: center;
+                   justify-content: center; font: 800 10pt/1 'INFIT Montserrat', Arial, sans-serif; }
+    .apdf-dest-3 .apdf-dest-n { background: var(--infit-laranja); }
+    /* pares de barras */
+    .apdf-pares { margin: 0 0 1mm; }
+    .apdf-pares-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 9mm; }
+    .apdf-par { margin: 0 0 3mm; }
+    .apdf-par-top { display: flex; justify-content: space-between; font-size: 8.5pt; margin: 0 0 .6mm; }
+    .apdf-par-l { font-weight: 600; }
+    .apdf-par-d { font-weight: 700; }
+    .apdf-barra { display: flex; align-items: center; gap: 1.5mm; height: 4.2mm; font-size: 7.5pt; }
+    .apdf-barra i { display: block; height: 3mm; border-radius: .8mm; }
+    .apdf-barra em { font-style: normal; color: var(--apdf-tinta); white-space: nowrap; }
+    .apdf-b-ant { background: var(--infit-azul); }
+    .apdf-b-atu { background: var(--infit-verde); }
     .apdf-leg { font-size: 7.5pt; color: var(--apdf-cinza); margin: 0 0 4mm; }
-    .apdf-leg i { display: inline-block; width: 3mm; height: 2mm; margin: 0 1mm 0 3mm; vertical-align: middle; }
-    .apdf-metas { width: 100%; border-collapse: collapse; margin: 0 0 4mm; }
-    .apdf-metas td { padding: 1.5mm 2mm; border-bottom: .25mm solid var(--apdf-linha); overflow-wrap: anywhere; }
-    .apdf-metas td:first-child { font-weight: 600; width: 45%; }
-    .apdf-ass { margin: 14mm 0 0 auto; width: 80mm; text-align: center; }
+    .apdf-leg i { display: inline-block; width: 3.5mm; height: 2.2mm; border-radius: .5mm; margin: 0 1.2mm 0 4mm; vertical-align: middle; }
+    .apdf-leg i:first-child { margin-left: 0; }
+    /* réguas */
+    .apdf-gauge { margin: 0 0 4mm; }
+    .apdf-svg { display: block; margin: 0 0 1mm; }
+    .apdf-gauge-st { font-size: 9pt; }
+    /* perimetria */
+    .apdf-div { display: grid; grid-template-columns: 42mm 1fr 40mm 16mm; column-gap: 3mm; align-items: center; margin: 0 0 4mm; }
+    .apdf-div > div { height: 7.4mm; display: flex; align-items: center; border-bottom: .25mm solid var(--apdf-linha); font-size: 9pt; }
+    .apdf-div-bar { position: relative; }
+    .apdf-div-bar::before { content: ''; position: absolute; left: 50%; top: 1mm; bottom: 1mm; border-left: .3mm solid #9AA4B5; }
+    .apdf-div-bar i { position: absolute; height: 3.2mm; top: 2.1mm; border-radius: .8mm; }
+    .apdf-div-neg { right: 50%; background: var(--infit-laranja); }
+    .apdf-div-pos { left: 50%; background: var(--infit-verde); }
+    .apdf-div-t { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .apdf-div-d { justify-content: flex-end; font-weight: 700; }
+    .apdf-novo { margin-left: calc(50% - 6mm); border-radius: 99px; padding: 0 2mm; background: var(--infit-caixa); color: var(--apdf-cinza);
+                 font: 700 7pt/1.6 'INFIT Montserrat', Arial, sans-serif; text-transform: uppercase; letter-spacing: .08em; }
+    .apdf-ind { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 0 0 4mm; }
+    .apdf-ind-i { background: var(--infit-caixa); border-radius: 2.5mm; padding: 2.6mm 3mm; height: 44mm; overflow: hidden; }
+    .apdf-ind-i .apdf-card-l { white-space: normal; height: 5.5mm; line-height: 1.25; }
+    .apdf-ind-v { font: 800 18pt/1.2 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); margin: .5mm 0 1mm; }
+    .apdf-ind-i .apdf-svg { width: 100%; height: auto; }
+    .apdf-ind-r { font-size: 7.5pt; line-height: 1.3; margin-top: 1mm; overflow-wrap: anywhere; }
+    /* Rikli & Jones */
+    .apdf-hero { display: flex; align-items: center; gap: 4mm; border-radius: 3mm; padding: 4mm 6mm; margin: 0 0 5mm; color: #fff;
+                 background: linear-gradient(120deg, var(--infit-azul), var(--infit-verde)); }
+    .apdf-hero b { font: 800 30pt/1 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-lima); }
+    .apdf-hero span { font: 700 12pt/1.3 'INFIT Montserrat', Arial, sans-serif; }
+    .apdf-rj { width: 100%; border-collapse: collapse; margin: 0 0 3mm; font-size: 9pt; line-height: 1.3; }
+    .apdf-rj th { font: 700 7pt/1.3 'INFIT Montserrat', Arial, sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--infit-azul);
+                  text-align: left; padding: 1.5mm 2mm; border-bottom: .5mm solid var(--infit-azul); }
+    .apdf-rj td { padding: 2mm; border-bottom: .25mm solid var(--apdf-linha); vertical-align: middle; }
+    .apdf-rj td:first-child { width: 62mm; }
+    .apdf-rj tr { break-inside: avoid; page-break-inside: avoid; }
+    .apdf-rj-n { font-weight: 700; color: var(--apdf-preto); }
+    .apdf-rj-desc { font-size: 7.5pt; color: var(--apdf-cinza); margin-top: .4mm; }
+    .apdf-rj-l { height: 7mm; display: flex; align-items: center; justify-content: flex-end; gap: 1.8mm; white-space: nowrap; }
+    .apdf-rj td:last-child .apdf-rj-l { justify-content: flex-start; }
+    .apdf-rj-l b { font: 800 12pt/1 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); }
+    .apdf-lado { font: 700 7pt/1 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); border: .3mm solid currentColor; border-radius: 1mm; padding: .5mm 1mm; }
+    .apdf-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .apdf-selo { display: inline-block; white-space: nowrap; border-radius: 99px; padding: .4mm 2.2mm; color: #fff;
+                 font: 700 7.5pt/1.4 'INFIT Montserrat', Arial, sans-serif; }
+    .apdf-selo-ref { background: var(--infit-verde); }
+    .apdf-selo-melhorou_muito, .apdf-selo-melhorou { background: var(--infit-azul); }
+    .apdf-selo-manteve, .apdf-selo-nenhum { background: #8A94A6; }
+    .apdf-selo-piorou, .apdf-selo-atencao { background: var(--infit-laranja); }
+    .apdf-linha6 { display: flex; justify-content: space-between; gap: 4mm; padding: 2mm; border-bottom: .25mm solid var(--apdf-linha); margin: 0 0 4mm; font-size: 9pt; color: var(--apdf-cinza); }
+    /* tabela genérica (testes físicos) */
+    .apdf-tab { width: 100%; border-collapse: collapse; margin: 0 0 4mm; font-size: 9pt; line-height: 1.3; }
+    .apdf-tab th { font: 700 7pt/1.3 'INFIT Montserrat', Arial, sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--infit-azul);
+                   text-align: left; padding: 1.8mm 2mm; border-bottom: .5mm solid var(--infit-azul); }
+    .apdf-tab td { padding: 1.3mm 2mm; border-bottom: .25mm solid var(--apdf-linha); vertical-align: middle; height: 7.2mm; overflow-wrap: anywhere; }
+    .apdf-tab tr { break-inside: avoid; page-break-inside: avoid; }
+    /* parecer e metas */
+    .apdf-parecer { color: #fff; background: linear-gradient(120deg, var(--infit-azul), var(--infit-verde)); padding: 0 6mm; overflow-wrap: anywhere; }
+    .apdf-parecer-1 { border-radius: 3mm 3mm 0 0; padding-top: 5mm; }
+    .apdf-parecer-fim { border-radius: 0 0 3mm 3mm; padding-bottom: 5mm; margin-bottom: 5mm; }
+    .apdf-parecer-1.apdf-parecer-fim { border-radius: 3mm; }
+    .apdf-parecer-t { font: 700 11pt/1.3 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-lima); margin: 0 0 2mm; }
+    .apdf-parecer p { margin: 0; }
+    .apdf-parecer-par:not(.apdf-parecer-fim) p { margin-bottom: 2mm; }
+    .apdf-duas { margin: 0 0 4mm; }
+    .apdf-duas-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
+    .apdf-metas { width: 100%; border-collapse: collapse; }
+    .apdf-metas td { padding: 1.5mm 0; border-bottom: .25mm solid var(--apdf-linha); overflow-wrap: anywhere; vertical-align: top; }
+    .apdf-metas td:last-child { text-align: right; font-weight: 700; color: var(--infit-verde); padding-left: 3mm; }
+    .apdf-metodos { font-size: 7.5pt; line-height: 1.4; color: var(--apdf-cinza); margin: 0 0 4mm; }
+    .apdf-ass { margin: 12mm 0 0 auto; width: 84mm; }
     .apdf-ass-linha { border-top: .3mm solid var(--apdf-tinta); margin-bottom: 2mm; }
-    .apdf-ass-nome { font: 700 10pt/1.3 'INFIT Montserrat', Arial, sans-serif; overflow-wrap: anywhere; }
+    .apdf-ass-nome { font: 700 10.5pt/1.3 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); overflow-wrap: anywhere; }
     .apdf-ass-av { font-size: 8.5pt; color: var(--apdf-cinza); overflow-wrap: anywhere; }
     @media print {
       html:has(body > #apdf-root), body:has(> #apdf-root) {
@@ -13810,11 +13924,20 @@ const PA_CATALOG = [
   ['indices', 'massa_livre',   'Massa livre de gordura (J&P 7)', 'kg',     1, 300],
   // Rikli & Jones (Senior Fitness Test): 6 testes + caminhada de 6 min (opcional).
   // Flexibilidade em cm pode ser negativa (não alcançou): mais perto de zero é melhor.
+  // Fase 2c: flexão de antebraço, sentar e alcançar e alcançar atrás das costas por lado
+  // (_d / _e). A chave sem lado fica só para avaliações antigas (lado único): a revisão
+  // só a mostra quando ela já tem valor (ver PA_RIKLI_LADOS).
   ['rikli_jones', 'levantar_cadeira',  'Levantar da cadeira (30 s)',   'reps',   0, 60],
   ['rikli_jones', 'flexao_antebraco',  'Flexão de antebraço (30 s)',   'reps',   0, 60],
+  ['rikli_jones', 'flexao_antebraco_d', 'Flexão de antebraço D. (30 s)', 'reps', 0, 60],
+  ['rikli_jones', 'flexao_antebraco_e', 'Flexão de antebraço E. (30 s)', 'reps', 0, 60],
   ['rikli_jones', 'marcha_2min',       'Marcha estacionária (2 min)',  'passos', 0, 250],
   ['rikli_jones', 'sentar_alcancar',   'Sentar e alcançar',            'cm',     -50, 50],
+  ['rikli_jones', 'sentar_alcancar_d', 'Sentar e alcançar D.',         'cm',     -50, 50],
+  ['rikli_jones', 'sentar_alcancar_e', 'Sentar e alcançar E.',         'cm',     -50, 50],
   ['rikli_jones', 'alcancar_costas',   'Alcançar atrás das costas',    'cm',     -50, 50],
+  ['rikli_jones', 'alcancar_costas_d', 'Alcançar atrás das costas D.', 'cm',     -50, 50],
+  ['rikli_jones', 'alcancar_costas_e', 'Alcançar atrás das costas E.', 'cm',     -50, 50],
   ['rikli_jones', 'levantar_caminhar', 'Levantar e caminhar (2,44 m)', 's',      2, 60],
   ['rikli_jones', 'caminhada_6min',    'Caminhada de 6 min (opcional)', 'm',     50, 1000],
 ].map(([grp, key, label, unit, min, max, aliases]) => ({ grp, key, label, unit, min, max, aliases: aliases || [] }))
@@ -13823,6 +13946,23 @@ const PA_PERIM_ORDER = PA_CATALOG.filter(c => c.grp === 'perimetria').map(c => c
 
 function paCatalogItem(grp, key) { return PA_CATALOG.find(c => c.grp === grp && c.key === key) || null }
 
+// Rikli & Jones com lado direito e esquerdo: teste -> [chave D, chave E]. A chave do teste
+// (sem lado) é a das avaliações antigas, de valor único.
+const PA_RIKLI_LADOS = {
+  flexao_antebraco: ['flexao_antebraco_d', 'flexao_antebraco_e'],
+  sentar_alcancar: ['sentar_alcancar_d', 'sentar_alcancar_e'],
+  alcancar_costas: ['alcancar_costas_d', 'alcancar_costas_e'],
+}
+// Chave do Rikli -> teste (sem o _d / _e); 'D' | 'E' | null para o lado.
+function paRikliBase(key) {
+  const m = /^(.+)_([de])$/.exec(String(key || ''))
+  return m && PA_RIKLI_LADOS[m[1]] ? m[1] : key
+}
+function paRikliLado(key) {
+  const b = paRikliBase(key)
+  return b === key ? null : key.endsWith('_d') ? 'D' : 'E'
+}
+
 // "1,0712" | "77.7" | "24,80" | "1700" -> número; qualquer outra coisa -> null.
 function paNum(s) {
   const t = String(s ?? '').trim()
@@ -13830,9 +13970,11 @@ function paNum(s) {
   return Number(t.replace(',', '.'))
 }
 
-// Só os 2 testes de flexibilidade do Rikli & Jones aceitam negativo (o banco confere o mesmo).
+// Só os 2 testes de flexibilidade do Rikli & Jones aceitam negativo, com ou sem lado (o banco
+// confere o mesmo depois da fase2c-run.sql).
 function paAllowsNegative(grp, key) {
-  return grp === 'rikli_jones' && (key === 'sentar_alcancar' || key === 'alcancar_costas')
+  const b = paRikliBase(key)
+  return grp === 'rikli_jones' && (b === 'sentar_alcancar' || b === 'alcancar_costas')
 }
 
 // Como paNum, mas aceita "-" na frente quando a medida pode ser negativa.
@@ -14301,7 +14443,8 @@ function paRikliSituacao(key, v, lo, hi) {
 
 // Direção de melhora no comparativo: 1 = subir é melhor, -1 = descer é melhor, 0 = neutra.
 const PA_DIR_UP_KEYS   = new Set(['massa_livre_gordura', 'massa_livre_gordura_pct', 'massa_magra', 'massa_livre',
-  'massa_muscular', 'massa_muscular_pct', 'sentar_alcancar', 'alcancar_costas', 'caminhada_6min'])
+  'massa_muscular', 'massa_muscular_pct', 'sentar_alcancar', 'alcancar_costas', 'caminhada_6min',
+  'sentar_alcancar_d', 'sentar_alcancar_e', 'alcancar_costas_d', 'alcancar_costas_e'])
 const PA_DIR_DOWN_KEYS = new Set(['gordura_pct', 'gordura_jp7', 'massa_gorda', 'gordura_visceral',
   'imc', 'rcq', 'rce', 'conicidade', 'somatorio_dobras'])
 function paDirection(grp, key, unit) {
@@ -14417,8 +14560,11 @@ function paCompararOpcoes(list, self, atual = null) {
 
 // Variação mínima m por teste do Rikli & Jones. VALORES INICIAIS PROVISÓRIOS, ainda não
 // confirmados pelo Luan (não tirados de literatura): trocar aqui quando ele confirmar.
-const PA_RJ_MIN_DELTA = { levantar_cadeira: 2, flexao_antebraco: 2, marcha_2min: 5, sentar_alcancar: 2,
-  alcancar_costas: 2, levantar_caminhar: 0.5, caminhada_6min: 25 }
+// Por lado (_d / _e, fase 2c): o mesmo m do teste, também provisório. A ordem é a do relatório.
+const PA_RJ_MIN_DELTA = { levantar_cadeira: 2,
+  flexao_antebraco: 2, flexao_antebraco_d: 2, flexao_antebraco_e: 2, marcha_2min: 5,
+  sentar_alcancar: 2, sentar_alcancar_d: 2, sentar_alcancar_e: 2,
+  alcancar_costas: 2, alcancar_costas_d: 2, alcancar_costas_e: 2, levantar_caminhar: 0.5, caminhada_6min: 25 }
 const PA_RJ_KEYS = Object.keys(PA_RJ_MIN_DELTA)
 
 // Só a tendência contra a avaliação anterior ('Melhorou muito' | 'Melhorou' | 'Manteve' |
@@ -14578,7 +14724,11 @@ function paTextDrafts(model, tratamento) {
     return v === 'manteve' ? `manteve a ${nome}` : `${v} ${_paTxD(c.delta, 'kg')} de ${nome}`
   }
   if (livre && gorda) {
-    textos.resumo_titulo = `${Suj} ${parteKg(livre, 'massa magra')} e ${parteKg(gorda, 'gordura')}.`
+    const vL = _paTxVerbo(livre.delta, 'kg'), vG = _paTxVerbo(gorda.delta, 'kg')
+    // Mesmo verbo nas duas partes: "perdeu X de massa magra e Y de gordura" (sem repetir o verbo).
+    textos.resumo_titulo = vL === vG && vL !== 'manteve'
+      ? `${Suj} ${vL} ${_paTxD(livre.delta, 'kg')} de massa magra e ${_paTxD(gorda.delta, 'kg')} de gordura.`
+      : `${Suj} ${parteKg(livre, 'massa magra')} e ${parteKg(gorda, 'gordura')}.`
     dicas.resumo_titulo = `Massa magra (${livre.metodo}): ${seta(livre.prev, livre.cur, 'kg')} · massa gorda: ${seta(gorda.prev, gorda.cur, 'kg')}`
   } else if (massa) {
     const v = _paTxVerbo(massa.delta, 'kg')
@@ -14641,7 +14791,9 @@ function paTextDrafts(model, tratamento) {
     const mel = n(['Melhorou muito', 'Melhorou']), man = n(['Manteve']), pio = n(['Piorou'])
     const it = [mel && `melhorou em ${mel}`, man && `manteve ${man}`, pio && `piorou em ${pio}`].filter(Boolean)
     const lista = it.length > 1 ? it.slice(0, -1).join(', ') + ' e ' + it[it.length - 1] : it[0]
-    textos.frase_rikli = `No Rikli & Jones, ${suj} ${lista} ${comp.length === 1 ? 'do teste comparado' : `dos ${comp.length} testes comparados`}.`
+    // Com lado D e E, cada lado conta como um resultado.
+    const nome = comp.some(r => paRikliLado(r.key)) ? ['resultado comparado', 'resultados comparados'] : ['teste comparado', 'testes comparados']
+    textos.frase_rikli = `No Rikli & Jones, ${suj} ${lista} ${comp.length === 1 ? 'do ' + nome[0] : `dos ${comp.length} ${nome[1]}`}.`
     dicas.frase_rikli = `Melhorou: ${mel} · manteve: ${man} · piorou: ${pio}`
   }
   for (const r of PA_TX_ROTULOS) textos[r] = _paTxClip(textos[r], paTxLimit(r))
@@ -14882,19 +15034,19 @@ function paReviewExtrasHtml(ex, cmp, notes = []) {
 // @@pa-pdf-pure:begin
 // Fase 2c: relatório da avaliação física em PDF (marca INFIT, A4, window.print). Puro: modelo,
 // seções em blocos, paginação por altura estimada e HTML das páginas. O DOM só mede o estouro e
-// pede outra paginação (exportAssessmentPdf). Usa pa-calc-pure, pa-text-pure, pa-report-pure,
-// escHtml e fmtDate. Todo texto livre passa por escHtml (também dentro do SVG).
+// pede outra paginação (exportAssessmentPdf). Usa pa-parse-pure, pa-calc-pure, pa-text-pure,
+// pa-report-pure, escHtml e fmtDate. Todo texto livre passa por escHtml (também dentro do SVG).
 const PA_PDF_MARCA = {
   nome: 'INFIT',
   logo: 'assets/pdf/infit-logo.png',
   imagens: { dobras: 'assets/pdf/plicometro.png', bio: 'assets/pdf/balanca.png', perimetria: 'assets/pdf/fita.png' },
-  azul: '#1B4F9B', verde: '#0D8C93',
+  azul: '#1B4F9B', verde: '#0D8C93', lima: '#D2DF1E', laranja: '#D9731F', pessego: '#F2D8BF',
+  laranjaClaro: '#F0B17B', caixa: '#EEF2F6', cinza: '#8A94A6', tinta: '#1d2433',
 }
-// Assinatura da última página. Campo vazio não imprime. nome: quem assina (vazio = só o campo
-// "Avaliador" da avaliação). titulo e registro ficam vazios até o Luan confirmar o texto.
-const PA_PDF_ASSINATURA = { nome: '', titulo: '', registro: '' }
+// Quem assina: capa (abaixo do nome do avaliador), rodapé de toda página e fechamento.
+const PA_PDF_ASSINATURA = { nome: 'Luan Galvão', titulo: 'Doutor em Ciências da Saúde', registro: 'CREF 9544-G/GO' }
 // Medidas em mm: altura útil do corpo da página, caracteres por linha e altura da linha (10 pt).
-const PA_PDF_GEO = { corpo: 246, cpl: 92, linha: 5.2, linhaTab: 7.2 }
+const PA_PDF_GEO = { corpo: 250, cpl: 104, linha: 5.2, linhaTab: 7.2 }
 
 // Selo único da "Situação" no Rikli & Jones. sit: paRikliSituacao (null sem referência);
 // tend: paRikliTendencia (null sem anterior). Ordem: dentro (ou melhor que) a referência ->
@@ -14914,6 +15066,40 @@ function paRikliSelo(sit, tend) {
   return selo(t || 'nenhum')
 }
 
+// Textos fixos (genéricos, sem dado de aluno). Cabeçalho de cada seção (em maiúsculas pelo CSS),
+// título grande e introdução do corpo.
+const PA_PDF_CABECALHOS = {
+  resumo: 'Resumo da avaliação', dobras: 'Composição corporal · Dobras cutâneas',
+  bio: 'Composição corporal · Bioimpedância', perimetria: 'Perimetria e saúde',
+  rikli: 'Aptidão funcional · Rikli & Jones', testes: 'Testes físicos', fechamento: 'Parecer e metas',
+}
+const PA_PDF_INTRO = {
+  dobras: ['Dobras cutâneas', 'Medidas com plicômetro Cescorf em 7 pontos do corpo. O percentual de gordura vem da equação de Jackson & Pollock (7 dobras), convertida pela fórmula de Siri.'],
+  bio: ['Bioimpedância', 'Balança de bioimpedância Omron HBF-514C: uma corrente elétrica fraca, que não se sente, estima a composição do corpo. O resultado varia com hidratação, refeições e horário; por isso a comparação vale quando as condições se repetem.'],
+  perimetria: ['Perimetria', 'Circunferências medidas com fita métrica inextensível, nos mesmos pontos anatômicos em todas as avaliações. Mostram onde o corpo mudou de medida.'],
+  rikli: ['Aptidão física para o dia a dia', 'Bateria de testes de Rikli & Jones (Senior Fitness Test): força, flexibilidade, agilidade e resistência usadas nas tarefas do dia a dia. Cada resultado é comparado com a referência para a idade e o sexo.'],
+  testes: ['Testes físicos', ''],
+  fechamento: ['Parecer e próximos passos', ''],
+}
+const PA_PDF_RJ_DESC = {
+  levantar_cadeira: 'Força das pernas: levantar e sentar na cadeira em 30 s.',
+  flexao_antebraco: 'Força dos braços: flexões do cotovelo com halter em 30 s.',
+  marcha_2min: 'Resistência aeróbia: passos no lugar em 2 min.',
+  sentar_alcancar: 'Flexibilidade de pernas e lombar: distância até a ponta do pé.',
+  alcancar_costas: 'Flexibilidade dos ombros: distância entre as mãos nas costas.',
+  levantar_caminhar: 'Agilidade e equilíbrio: levantar, andar 2,44 m e voltar a sentar.',
+  caminhada_6min: 'Resistência aeróbia: distância andada em 6 min.',
+}
+const PA_PDF_RJ_TESTES = Object.keys(PA_PDF_RJ_DESC)
+const PA_PDF_BIO_NOTA = ['Por que a bioimpedância mostra um % de gordura diferente do das dobras?',
+  'São métodos diferentes. As dobras medem a gordura logo abaixo da pele em 7 pontos e usam uma equação; a balança estima a gordura do corpo todo pela passagem da corrente elétrica, que muda com a água do corpo. Os dois números não se comparam entre si: compare cada método com ele mesmo, de uma avaliação para a outra.']
+const PA_PDF_LADOS_NOTA = 'Flexão de antebraço, sentar e alcançar e alcançar atrás das costas são medidos dos dois lados (D = direito, E = esquerdo): cada lado tem a sua referência e a sua tendência.'
+const PA_PDF_PERIM_GRUPOS = [
+  ['Tronco e braços', ['ombro', 'peitoral', 'braco_d_relaxado', 'braco_e_relaxado', 'braco_d_contraido', 'braco_e_contraido',
+    'antebraco_d', 'antebraco_e', 'abdomen', 'cintura', 'quadril']],
+  ['Membros inferiores', ['coxa_medial_d', 'coxa_medial_e', 'coxa_distal_d', 'coxa_distal_e', 'panturrilha_d', 'panturrilha_e']],
+]
+
 const _paPdfCasas = unit => unit === 'g/ml' ? 4 : unit === 'índice' ? 3 : 2
 function _paPdfNum(v, unit) { return paFmt(v, _paPdfCasas(unit)) }
 function _paPdfDelta(d, unit) {
@@ -14922,8 +15108,11 @@ function _paPdfDelta(d, unit) {
   return (d > 0 ? '+' : d < 0 ? '−' : '') + s
 }
 const _paPdfUnidade = u => u === 'kg/m2' ? 'kg/m²' : u === 'índice' || u === 'nivel' || u === 'qual' || u === 'un' ? '' : (u || '')
+const _paPdfComU = (v, unit) => { const u = _paPdfUnidade(unit); return _paPdfNum(v, unit) + (u ? ' ' + u : '') }
+const _paPdfDia = d => d ? fmtDate(d) : ''
 
-// Linha de tabela de uma medida: { label, unit, cur, prev, delta, trend } ou null sem valor atual.
+// Linha de uma medida: { key, label, unit, cur, prev, delta, trend } ou null sem valor atual.
+// trend: 'igual' | 'neutra' | 'melhor' | 'pior' | null (sem anterior).
 function _paPdfRow(grp, key, cur, prev) {
   const c = paCatalogItem(grp, key), k = grp + '/' + key
   const v = _paTxVal(cur, k)
@@ -14933,6 +15122,14 @@ function _paPdfRow(grp, key, cur, prev) {
   const dir = paDirection(grp, key, unit)
   const trend = delta == null ? null : Math.abs(delta) < _paTxLim(unit) ? 'igual' : !dir ? 'neutra' : delta * dir > 0 ? 'melhor' : 'pior'
   return { key, label: (c ? c.label : key).replace(/ \(opcional\)$/, ''), unit, cur: v, prev: p, delta, trend }
+}
+// Primeira chave com valor atual, como cartão.
+function _paPdfCard(label, opcoes, cur, prev) {
+  for (const [grp, key] of opcoes) {
+    const r = _paPdfRow(grp, key, cur, prev)
+    if (r) return { ...r, label }
+  }
+  return null
 }
 
 // Entrada: { aluno, a: { title, assessed_at, sex, age_at_assessment, objetivo, avaliador },
@@ -14946,41 +15143,75 @@ function paPdfModel(inp = {}) {
   const rows = (grp, keys) => keys.map(k => _paPdfRow(grp, k, cur, prev)).filter(Boolean)
   const keysOf = grp => PA_CATALOG.filter(c => c.grp === grp).map(c => c.key)
   const resumo = paSummaryModel(cur, prev, { prevDate: inp.prevDate || null })
-  const idade = a.age_at_assessment ?? _paTxVal(cur, 'antropometria/idade')
-  const capa = { aluno: String(inp.aluno || ''), titulo: String(a.title || ''), data: a.assessed_at || null,
-    prevData: prev ? inp.prevDate || null : null, sexo: a.sex === 'M' ? 'Masculino' : a.sex === 'F' ? 'Feminino' : '',
-    idade: idade != null ? `${idade} anos` : '', objetivo: String(a.objetivo || ''), avaliador: String(a.avaliador || '') }
-  // Dobras: as 7 do J&P na ordem do protocolo, soma e o resultado (J&P 7 calculado ou o do PDF).
+  const ASS = PA_PDF_ASSINATURA
+  const avaliador = String(a.avaliador || '').trim()
+  // "título · registro" só abaixo de quem assina (avaliador vazio ou o mesmo nome).
+  const mesmo = !avaliador || paNorm(avaliador) === paNorm(ASS.nome)
+  const capa = { aluno: String(inp.aluno || ''), data: a.assessed_at || null, prevData: prev ? inp.prevDate || null : null,
+    objetivo: String(a.objetivo || '').trim(), avaliador: avaliador || ASS.nome,
+    avaliadorInfo: mesmo ? [ASS.titulo, ASS.registro].filter(Boolean).join(' · ') : '' }
+  // Resumo: até 6 cartões; a balança (Δ de massa livre e de massa gorda) só com os dois comparados.
+  const card = id => resumo.cards.find(c => c.id === id && c.prev != null)
+  const livre = card('massa_livre'), gorda = card('massa_gorda')
+  // Dobras: as 7 do J&P na ordem do protocolo e 4 cartões (soma, gordura, massa gorda, massa livre).
   const dobras = rows('adipometria', keysOf('adipometria'))
-  const soma = _paTxVal(cur, '@soma7') != null
-    ? { label: 'Soma das 7 dobras', unit: 'mm', cur: _paTxVal(cur, '@soma7'), prev: _paTxVal(prev, '@soma7') }
-    : null
-  if (soma) { soma.delta = soma.prev == null ? null : _paR(soma.cur - soma.prev, 4)
-    soma.trend = soma.delta == null ? null : Math.abs(soma.delta) < 0.1 ? 'igual' : soma.delta < 0 ? 'melhor' : 'pior' }
-  let compDobras = rows('indices', ['gordura_jp7', 'densidade_jp7', 'massa_gorda', 'massa_livre'])
-  if (!compDobras.length) compDobras = rows('resultados', keysOf('resultados'))
-  const gDobras = _paTxVal(cur, 'indices/gordura_jp7') ?? _paTxVal(cur, 'resultados/gordura_pct')
-  const bio = rows('bioimpedancia', keysOf('bioimpedancia'))
-  const perim = rows('perimetria', PA_PERIM_ORDER)
-  const indices = rows('indices', ['imc', 'rcq', 'rce', 'conicidade'])
-    .map(r => ({ ...r, risco: paRisk(r.key, r.cur, a.sex) }))
-  const rikli = PA_RJ_KEYS.filter(k => _paTxVal(cur, 'rikli_jones/' + k) != null).map(k => {
-    const r = _paPdfRow('rikli_jones', k, cur, prev), ref = (inp.refs || {})[k] || {}
-    const num = x => typeof x === 'number' && Number.isFinite(x) ? x : null
-    const lo = num(ref.lo), hi = num(ref.hi)
-    const sit = paRikliSituacao(k, r.cur, lo, hi), tend = paRikliTendencia(k, r.prev, r.cur)
-    return { ...r, lo, hi, situacao: sit, tendencia: tend, selo: paRikliSelo(sit, tend), texto: t('rj_' + k) }
-  })
+  const somaV = _paTxVal(cur, '@soma7')
+  const soma = somaV != null ? (() => {
+    const p = _paTxVal(prev, '@soma7'), delta = p == null ? null : _paR(somaV - p, 4)
+    return { key: 'soma', label: 'Soma das dobras', unit: 'mm', cur: somaV, prev: p, delta,
+      trend: delta == null ? null : Math.abs(delta) < 0.1 ? 'igual' : delta < 0 ? 'melhor' : 'pior' }
+  })() : _paPdfCard('Soma das dobras', [['resultados', 'somatorio_dobras']], cur, prev)
+  const cardsDobras = [soma,
+    _paPdfCard('Gordura', [['indices', 'gordura_jp7'], ['resultados', 'gordura_pct']], cur, prev),
+    _paPdfCard('Massa gorda', [['indices', 'massa_gorda'], ['resultados', 'massa_gorda']], cur, prev),
+    _paPdfCard('Massa livre', [['indices', 'massa_livre'], ['resultados', 'massa_magra']], cur, prev)].filter(Boolean)
+  const gDobras = cardsDobras.find(c => c.label === 'Gordura') || null
+  const bioRow = k => _paPdfRow('bioimpedancia', k, cur, prev)
+  const perim = PA_PDF_PERIM_GRUPOS.map(([titulo, keys]) => ({ titulo, rows: rows('perimetria', keys) })).filter(g => g.rows.length)
+  const indices = rows('indices', ['imc', 'rcq', 'rce', 'conicidade']).map(r => ({ ...r, risco: paRisk(r.key, r.cur, a.sex) }))
+  // Rikli & Jones: uma linha por teste; com lado D e E, os dois lados na mesma linha (chave sem
+  // lado = avaliação antiga, lado único). Referência, tendência e selo por lado.
+  const num = x => typeof x === 'number' && Number.isFinite(x) ? x : null
+  const rikli = []
+  for (const base of PA_PDF_RJ_TESTES) {
+    const lados = PA_RIKLI_LADOS[base]
+    const temLado = lados && lados.some(k => _paTxVal(cur, 'rikli_jones/' + k) != null)
+    const keys = (temLado ? lados : [base]).filter(k => _paTxVal(cur, 'rikli_jones/' + k) != null)
+    if (!keys.length) continue
+    const c = paCatalogItem('rikli_jones', base)
+    rikli.push({ key: base, label: c.label.replace(/ \(opcional\)$/, ''), desc: PA_PDF_RJ_DESC[base], unit: c.unit,
+      lados: keys.map(k => {
+        const r = _paPdfRow('rikli_jones', k, cur, prev), ref = (inp.refs || {})[k] || {}
+        const lo = num(ref.lo), hi = num(ref.hi)
+        const sit = paRikliSituacao(k, r.cur, lo, hi), tend = paRikliTendencia(k, r.prev, r.cur)
+        return { key: k, lado: paRikliLado(k), cur: r.cur, prev: r.prev, delta: r.delta, lo, hi,
+          situacao: sit, tendencia: tend, selo: paRikliSelo(sit, tend) }
+      }),
+      textos: [...new Set([base, ...(lados || [])])].map(k => t('rj_' + k)).filter(Boolean) })
+  }
+  const comRef = rikli.filter(r => r.lados.some(l => l.situacao))
+  const naRef = comRef.filter(r => r.lados.every(l => !l.situacao || l.selo.id === 'ref')).length
+  const seis = _paTxVal(cur, 'rikli_jones/caminhada_6min') != null ? null
+    : _paTxVal(prev, 'rikli_jones/caminhada_6min') != null ? 'Não realizado nesta avaliação'
+    : prev ? 'Não realizado nas duas avaliações' : 'Não realizado nesta avaliação'
   return {
-    capa,
-    resumo: { cards: resumo.cards, titulo: t('resumo_titulo'), destaques: ['destaque_1', 'destaque_2', 'destaque_3'].map(t).filter(Boolean), hasPrev: resumo.hasPrev },
-    dobras: { rows: dobras, soma, comp: compDobras, gordura: gDobras, frase: t('frase_dobras') },
-    bio: { rows: bio, gordura: _paTxVal(cur, 'bioimpedancia/gordura_pct'), frase: t('frase_bio') },
-    perimetria: { rows: perim, indices, frase: t('frase_perimetria') },
-    rikli: { rows: rikli, frase: t('frase_rikli') },
+    capa, tratamento: sp.tratamento || null,
+    resumo: { cards: resumo.cards.slice(0, 6), titulo: t('resumo_titulo'), hasPrev: resumo.hasPrev,
+      destaques: ['destaque_1', 'destaque_2', 'destaque_3'].map(t).filter(Boolean),
+      balanca: livre && gorda ? { livre, gorda, metodo: livre.metodo } : null },
+    dobras: { rows: dobras, cards: cardsDobras, gordura: gDobras, frase: t('frase_dobras') },
+    bio: {
+      pct: ['gordura_pct', 'massa_livre_gordura_pct', 'massa_muscular_pct'].map(bioRow).filter(Boolean),
+      kg: ['massa_gorda', 'massa_livre_gordura', 'massa_muscular'].map(bioRow).filter(Boolean),
+      extras: [['gasto_repouso', 'Metabolismo de repouso'], ['idade_corporal', 'Idade corporal']]
+        .map(([k, l]) => { const r = bioRow(k); return r && { ...r, label: l } }).filter(Boolean),
+      visceral: bioRow('gordura_visceral'), frase: t('frase_bio') },
+    perimetria: { grupos: perim, indices, sexo: a.sex || null, frase: t('frase_perimetria') },
+    rikli: { rows: rikli, naRef, comRef: comRef.length, seisMin: rikli.length ? seis : null,
+      temLados: rikli.some(r => r.lados.some(l => l.lado)), frase: t('frase_rikli') },
     testes: { rows: rows('testes', keysOf('testes')) },
     fechamento: { parecer: String(sp.parecer || '').trim(), metas: sp.metas || [], preparo: String(sp.preparo || '').trim(),
-      assinatura: { ...PA_PDF_ASSINATURA, avaliador: capa.avaliador } },
+      assinatura: { ...ASS } },
   }
 }
 
@@ -14989,114 +15220,168 @@ function _paPdfTabMedidas(titulo, rows, comPrev) {
   const cols = comPrev ? ['Medida', 'Atual', 'Anterior', 'Variação'] : ['Medida', 'Atual']
   return { t: 'tabela', titulo, cols, num: [false, true, true, true],
     rows: rows.map(r => {
-      const u = _paPdfUnidade(r.unit), un = v => _paPdfNum(v, r.unit) + (u ? ' ' + u : '')
-      const base = [{ txt: r.label }, { txt: un(r.cur) }]
+      const base = [{ txt: r.label }, { txt: _paPdfComU(r.cur, r.unit) }]
       if (!comPrev) return base
-      return [...base, { txt: r.prev == null ? '—' : un(r.prev) },
+      const u = _paPdfUnidade(r.unit)
+      return [...base, { txt: r.prev == null ? '—' : _paPdfComU(r.prev, r.unit) },
         { txt: r.delta == null ? '—' : _paPdfDelta(r.delta, r.unit) + (u ? ' ' + u : ''), cls: r.trend ? 'apdf-' + r.trend : '' }]
     }) }
 }
 
-// Modelo -> seções [{ id, titulo, img, capa?, anexar?, blocks }]. Seção sem dado não entra.
+// "Como se preparar": uma linha por item; texto corrido com "a; b; c" vira lista (o que vem antes
+// de ":" fica como introdução).
+function _paPdfPreparo(s) {
+  const linhas = String(s || '').split('\n').map(x => x.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean)
+  if (linhas.length !== 1 || !linhas[0].includes(';')) return { intro: '', itens: linhas }
+  const i = linhas[0].indexOf(': ')
+  const intro = i > 0 ? linhas[0].slice(0, i + 1) : ''
+  const itens = linhas[0].slice(i > 0 ? i + 2 : 0).split(/;\s*/).map(x => x.trim().replace(/\.$/, '')).filter(Boolean)
+    .map(x => x.charAt(0).toUpperCase() + x.slice(1))
+  return { intro, itens }
+}
+
+// Modelo -> seções [{ id, titulo, capa?, anexar?, blocks }]. Seção sem dado não entra.
 function paPdfSections(m) {
   const out = [{ id: 'capa', titulo: 'Capa', capa: true, blocks: [{ t: 'capa', capa: m.capa }] }]
   const comPrev = !!m.resumo.hasPrev
-  const frase = s => s ? [{ t: 'frase', texto: s }] : []
+  const par = s => s ? [{ t: 'paragrafo', titulo: '', texto: s }] : []
+  const abre = (id, img) => ({ t: 'abertura', titulo: PA_PDF_INTRO[id][0], texto: PA_PDF_INTRO[id][1], img: img || null })
+  const datas = { prev: m.capa.prevData, cur: m.capa.data }
   const r = m.resumo
-  if (r.cards.length || r.titulo || r.destaques.length) out.push({ id: 'resumo', titulo: 'Resumo da avaliação', blocks: [
-    ...(r.titulo ? [{ t: 'lead', texto: r.titulo }] : []),
-    ...(r.cards.length ? [{ t: 'cards', cards: r.cards }] : []),
-    ...(r.destaques.length ? [{ t: 'lista', titulo: 'Destaques', itens: r.destaques }] : []),
-  ] })
-  const d = m.dobras
-  if (d.rows.length || d.comp.length) {
-    const bars = d.rows.map(x => ({ label: x.label, cur: x.cur, prev: x.prev }))
-    out.push({ id: 'dobras', titulo: 'Dobras cutâneas', img: 'dobras', blocks: [
-      ...frase(d.frase),
-      ...(bars.length ? [{ t: 'barras', itens: bars, unit: 'mm', comPrev }] : []),
-      ...(d.rows.length ? [_paPdfTabMedidas('Dobras (mm)', [...d.rows, ...(d.soma ? [d.soma] : [])], comPrev)] : []),
-      ...(d.comp.length ? [_paPdfTabMedidas('Composição corporal', d.comp, comPrev)] : []),
-      ...(d.gordura != null ? [{ t: 'faixa', titulo: 'Gordura corporal', v: d.gordura, lo: 13, hi: 24, min: 5, max: 45, unit: '%' }] : []),
+  if (r.cards.length || r.titulo || r.destaques.length) {
+    const lead = r.titulo || (comPrev && m.capa.prevData ? `Comparação com a avaliação de ${fmtDate(m.capa.prevData)}.` : 'Primeira avaliação: referência para as próximas.')
+    out.push({ id: 'resumo', titulo: PA_PDF_CABECALHOS.resumo, blocks: [
+      { t: 'abertura', lead: true, titulo: lead, texto: comPrev && m.capa.prevData
+        ? `Os cartões mostram as medidas de hoje e quanto cada uma mudou desde a avaliação de ${fmtDate(m.capa.prevData)}.`
+        : 'Os cartões mostram as medidas principais desta avaliação, que servem de ponto de partida para as próximas.' },
+      ...(r.cards.length ? [{ t: 'cards', cols: 3, cards: r.cards }] : []),
+      ...(r.balanca ? [{ t: 'balanca', ...r.balanca }] : []),
+      ...(r.destaques.length ? [{ t: 'destaques', itens: r.destaques }] : []),
     ] })
   }
+  const d = m.dobras
+  if (d.rows.length || d.cards.length) out.push({ id: 'dobras', titulo: PA_PDF_CABECALHOS.dobras, blocks: [
+    abre('dobras', 'dobras'),
+    ...(d.rows.length ? [{ t: 'pares', colunas: [{ titulo: '', rows: d.rows }], duas: true, datas }] : []),
+    ...par(d.frase),
+    ...(d.cards.length ? [{ t: 'cards', cols: 4, cards: d.cards }] : []),
+    ...(d.gordura ? [{ t: 'gauge', tipo: 'gordura', v: d.gordura.cur, prev: d.gordura.prev, tratamento: m.tratamento }] : []),
+  ] })
   const b = m.bio
-  if (b.rows.length) out.push({ id: 'bio', titulo: 'Bioimpedância', img: 'bio', blocks: [
-    ...frase(b.frase), _paPdfTabMedidas('', b.rows, comPrev),
-    ...(b.gordura != null ? [{ t: 'faixa', titulo: 'Gordura corporal', v: b.gordura, lo: 13, hi: 24, min: 5, max: 45, unit: '%' }] : []),
+  if (b.pct.length || b.kg.length || b.extras.length || b.visceral) out.push({ id: 'bio', titulo: PA_PDF_CABECALHOS.bio, blocks: [
+    abre('bio', 'bio'), ...par(b.frase),
+    ...(b.pct.length || b.kg.length ? [{ t: 'pares', colunas: [{ titulo: 'Composição (%)', rows: b.pct }, { titulo: 'Estimativa em kg', rows: b.kg }]
+      .filter(c => c.rows.length), datas }] : []),
+    ...(b.extras.length ? [{ t: 'cards', cols: 3, cards: b.extras }] : []),
+    ...(b.visceral ? [{ t: 'gauge', tipo: 'visceral', v: b.visceral.cur, prev: b.visceral.prev }] : []),
+    { t: 'caixa', cor: 'cinza', titulo: PA_PDF_BIO_NOTA[0], textos: [PA_PDF_BIO_NOTA[1]] },
   ] })
   const p = m.perimetria
-  if (p.rows.length || p.indices.length) out.push({ id: 'perimetria', titulo: 'Perimetria e índices', img: 'perimetria', blocks: [
-    ...frase(p.frase),
-    ...(p.rows.length ? [_paPdfTabMedidas('Perímetros (cm)', p.rows, comPrev)] : []),
-    ...(p.indices.length ? [{ t: 'tabela', titulo: 'Índices', cols: comPrev ? ['Índice', 'Atual', 'Anterior', 'Faixa'] : ['Índice', 'Atual', 'Faixa'],
-      num: comPrev ? [false, true, true, false] : [false, true, false],
-      rows: p.indices.map(x => {
-        const u = _paPdfUnidade(x.unit), un = v => _paPdfNum(v, x.unit) + (u ? ' ' + u : '')
-        const sim = x.risco?.nivel === 'ok' ? '✓ ' : x.risco?.nivel ? '! ' : ''
-        const faixa = { txt: x.risco ? sim + x.risco.texto : '—', cls: x.risco?.nivel ? 'apdf-' + x.risco.nivel : '' }
-        return comPrev ? [{ txt: x.label }, { txt: un(x.cur) }, { txt: x.prev == null ? '—' : un(x.prev) }, faixa] : [{ txt: x.label }, { txt: un(x.cur) }, faixa]
-      }) }] : []),
+  if (p.grupos.length || p.indices.length) out.push({ id: 'perimetria', titulo: PA_PDF_CABECALHOS.perimetria, blocks: [
+    abre('perimetria', 'perimetria'), ...par(p.frase),
+    ...p.grupos.map(g => ({ t: 'divergente', titulo: g.titulo, comPrev, rows: g.rows })),
+    ...(p.indices.length ? [{ t: 'indicadores', itens: p.indices, sexo: p.sexo }] : []),
   ] })
   const rj = m.rikli
-  if (rj.rows.length) {
-    const ref = x => x.lo != null && x.hi != null ? `${paFmt(x.lo)}–${paFmt(x.hi)}` : x.lo != null ? `≥ ${paFmt(x.lo)}` : x.hi != null ? `≤ ${paFmt(x.hi)}` : '—'
-    const un = x => v => _paPdfNum(v, x.unit) + ' ' + ({ reps: 'rep.', passos: 'passos' }[x.unit] || x.unit)
-    out.push({ id: 'rikli', titulo: 'Rikli & Jones', blocks: [
-      ...frase(rj.frase),
-      { t: 'tabela', titulo: '', cols: ['Teste', 'Atual', 'Anterior', 'Referência', 'Situação'], num: [false, true, true, true, false],
-        rows: rj.rows.map(x => [{ txt: x.label }, { txt: un(x)(x.cur) }, { txt: x.prev == null ? '—' : un(x)(x.prev) }, { txt: ref(x) }, { selo: x.selo }]) },
-      ...(rj.rows.some(x => x.texto) ? [{ t: 'lista', titulo: 'Comentários por teste', itens: rj.rows.filter(x => x.texto).map(x => x.texto) }] : []),
-    ] })
-  }
-  if (m.testes.rows.length) out.push({ id: 'testes', titulo: 'Testes físicos', blocks: [_paPdfTabMedidas('', m.testes.rows, comPrev)] })
+  if (rj.rows.length) out.push({ id: 'rikli', titulo: PA_PDF_CABECALHOS.rikli, blocks: [
+    abre('rikli'),
+    ...(rj.comRef ? [{ t: 'rjhero', n: rj.naRef, total: rj.comRef }] : []),
+    { t: 'rikli', comPrev, rows: rj.rows.map(x => ({ ...x, h: x.lados.length > 1 ? 1.6 : 1 })) },
+    ...(rj.seisMin ? [{ t: 'linha6', texto: rj.seisMin }] : []),
+    ...(rj.temLados ? [{ t: 'nota', texto: PA_PDF_LADOS_NOTA }] : []),
+    ...(rj.frase || rj.rows.some(x => x.textos.length) ? [{ t: 'caixas', itens: [
+      ...(rj.frase ? [{ cor: 'cinza', titulo: 'Leitura geral', textos: [rj.frase] }] : []),
+      ...(rj.rows.some(x => x.textos.length) ? [{ cor: 'pessego', titulo: 'Comentários por teste', textos: rj.rows.flatMap(x => x.textos) }] : []),
+    ] }] : []),
+  ] })
+  if (m.testes.rows.length) out.push({ id: 'testes', titulo: PA_PDF_CABECALHOS.testes, blocks: [abre('testes'), _paPdfTabMedidas('', m.testes.rows, comPrev)] })
   const f = m.fechamento
+  // Parecer: um bloco por linha (o texto usa quebras simples), para poder continuar na página seguinte.
+  const ps = (f.parecer ? f.parecer.split(/\n{2,}/).map(s => s.trim()).filter(Boolean) : [])
+    .flatMap(par => par.split('\n').map((l, j, a) => ({ texto: l, fimPar: j === a.length - 1 })))
+  const prep = _paPdfPreparo(f.preparo)
+  const metodos = [d.rows.length || d.cards.length ? 'dobras cutâneas (plicômetro Cescorf; Jackson & Pollock, 7 dobras; Siri)' : '',
+    out.some(s => s.id === 'bio') ? 'bioimpedância (Omron HBF-514C)' : '',
+    p.grupos.length ? 'perimetria (fita métrica inextensível)' : '',
+    rj.rows.length ? 'Rikli & Jones (Senior Fitness Test)' : ''].filter(Boolean)
   const fb = [
-    ...(f.parecer ? f.parecer.split(/\n{2,}/).map((s, i) => ({ t: 'paragrafo', titulo: i ? '' : 'Parecer do avaliador', texto: s })) : []),
-    ...(f.metas.length ? [{ t: 'metas', titulo: 'Metas para a próxima avaliação', itens: f.metas.map(x => ({ medida: x.medida, alvo: x.alvo })) }] : []),
-    ...(f.preparo ? [{ t: 'paragrafo', titulo: 'Orientações de preparo', texto: f.preparo }] : []),
+    ...ps.map((s, i) => ({ t: 'parecer', titulo: i ? '' : 'Parecer do avaliador', texto: s.texto, fimPar: s.fimPar, primeiro: !i, ultimo: i === ps.length - 1 })),
+    ...(f.metas.length || prep.itens.length ? [{ t: 'duas', metas: f.metas.map(x => ({ medida: x.medida, alvo: x.alvo })), preparo: prep }] : []),
   ]
-  out.push({ id: 'fechamento', titulo: 'Parecer e próximos passos', anexar: !fb.length, blocks: [...fb, { t: 'assinatura', ...f.assinatura }] })
+  out.push({ id: 'fechamento', titulo: PA_PDF_CABECALHOS.fechamento, anexar: !fb.length, blocks: [
+    ...(fb.length ? [abre('fechamento'), ...fb] : []),
+    ...(metodos.length ? [{ t: 'metodos', texto: 'Métodos: ' + metodos.join(' · ') + '.' }] : []),
+    { t: 'assinatura', ...f.assinatura },
+  ] })
   return out
 }
 
 // Altura estimada de um bloco, em mm (o DOM corrige com o fator por seção).
+const _PA_PDF_DIVIDE = new Set(['tabela', 'divergente', 'rikli'])
+function _paPdfRowH(b, r) {
+  const base = b.t === 'rikli' ? 13 : b.t === 'divergente' ? 7.4 : PA_PDF_GEO.linhaTab
+  return base * (r && r.h || 1)
+}
 function paPdfBlockH(b) {
   const G = PA_PDF_GEO
   const L = (s, cpl) => String(s || '').split('\n').reduce((n, p) => n + Math.max(1, Math.ceil(p.length / cpl)), 0)
+  const linhas = rows => (rows || []).reduce((s, r) => s + _paPdfRowH(b, r), 0)
   switch (b.t) {
     case 'capa': return G.corpo
-    case 'lead': return L(b.texto, 62) * 6.8 + 4
-    case 'lista': return 7 + b.itens.reduce((s, x) => s + L(x, G.cpl - 4) * G.linha + 1.5, 0) + 4
-    case 'cards': return Math.ceil(b.cards.length / 4) * 27 + 4
-    case 'frase': return L(b.texto, G.cpl - 8) * G.linha + 9
+    case 'abertura': {
+      if (b.lead) return L(b.titulo, 30) * 10.6 + 3 + L(b.texto, G.cpl) * G.linha + 7
+      const tw = b.img ? 26 : 40, xw = b.img ? 64 : G.cpl
+      const h = L(b.titulo, tw) * 9 + (b.texto ? 2.5 + L(b.texto, xw) * G.linha : 0) + 6
+      return Math.max(h, b.img ? 44 : 0)
+    }
+    case 'cards': return Math.ceil(b.cards.length / b.cols) * 31 + 5
+    case 'balanca': return 44
+    case 'destaques': return 9 + b.itens.reduce((s, x) => s + L(x, G.cpl - 10) * G.linha + 3, 0) + 3
+    case 'pares': {
+      const n = b.duas ? Math.ceil(b.colunas[0].rows.length / 2) : Math.max(...b.colunas.map(c => c.rows.length))
+      return (b.colunas.some(c => c.titulo) ? 7 : 0) + n * 14 + 9
+    }
     case 'paragrafo': return (b.titulo ? 7 : 0) + L(b.texto, G.cpl) * G.linha + 4
-    case 'tabela': return (b.titulo ? 7 : 0) + 8 + b.rows.length * G.linhaTab + 4
-    case 'barras': return 4 + b.itens.length * 8 + 9
-    case 'faixa': return 26
-    case 'metas': return 7 + b.itens.reduce((s, x) => s + Math.max(L(x.medida, 40), L(x.alvo, 48)) * G.linha + 3, 0) + 4
-    case 'assinatura': return 34
+    case 'gauge': return 40
+    case 'caixa': return 15 + b.textos.reduce((s, x) => s + L(x, G.cpl - 8) * G.linha, 0) + 4
+    case 'caixas': return 15 + Math.max(...b.itens.map(i => i.textos.reduce((s, x) => s + L(x, b.itens.length > 1 ? 44 : G.cpl - 8) * G.linha + 1.5, 0))) + 4
+    case 'divergente': return 13 + linhas(b.rows) + 3
+    case 'indicadores': return 56
+    case 'rjhero': return 26
+    case 'rikli': return 9 + linhas(b.rows) + 3
+    case 'linha6': return 12
+    case 'nota': return L(b.texto, 120) * 4.2 + 4
+    case 'parecer': return (b.titulo ? 8 : 0) + L(b.texto, G.cpl - 10) * 5.2 + (b.fimPar && !b.ultimo ? 2 : 0) + (b.primeiro ? 5 : 0) + (b.ultimo ? 10 : 0)
+    case 'duas': {
+      const m = 8 + b.metas.reduce((s, x) => s + Math.max(L(x.medida, 26), L(x.alvo, 22)) * G.linha + 3, 0)
+      const p = 8 + (b.preparo.intro ? L(b.preparo.intro, 44) * G.linha + 2 : 0) + b.preparo.itens.reduce((s, x) => s + L(x, 42) * G.linha + 1.5, 0)
+      return Math.max(b.metas.length ? m : 0, b.preparo.itens.length ? p : 0) + 6
+    }
+    case 'metodos': return L(b.texto, 130) * 4.2 + 5
+    case 'tabela': return (b.titulo ? 7 : 0) + 8 + linhas(b.rows) + 4
+    case 'assinatura': return 32
   }
   return 10
 }
 
-// Seções -> páginas [{ sec, titulo, img, capa, blocks, n, total }]. Cada seção começa em página
-// nova (a 'anexar' cabe na anterior se houver espaço); tabela longa continua na página seguinte
-// com "(continuação)". fatores: { idSecao: multiplicador da altura estimada } vindo da medição.
+// Seções -> páginas [{ sec, titulo, capa, blocks, n, total }]. Cada seção começa em página nova (a
+// 'anexar' cabe na anterior se houver espaço); tabela, perímetros e Rikli longos continuam na
+// página seguinte com "(continuação)". fatores: { idSecao: multiplicador da altura estimada }.
 function paPdfPaginate(sections, opts = {}) {
   const cap = opts.cap || PA_PDF_GEO.corpo, fat = opts.fatores || {}
   const pages = []
   let used = 0
   for (const s of sections) {
     const f = fat[s.id] || 1
-    if (s.capa) { pages.push({ sec: s.id, titulo: s.titulo, capa: true, img: null, blocks: s.blocks }); used = cap; continue }
+    if (s.capa) { pages.push({ sec: s.id, titulo: s.titulo, capa: true, blocks: s.blocks }); used = cap; continue }
     let page = null, cont = 0
-    const novo = () => { page = { sec: s.id, titulo: cont ? s.titulo + ' (continuação)' : s.titulo, img: cont ? null : s.img || null, capa: false, blocks: [] }
+    const novo = () => { page = { sec: s.id, titulo: cont ? s.titulo + ' (continuação)' : s.titulo, capa: false, blocks: [] }
       cont++; pages.push(page); used = 0 }
     const total = s.blocks.reduce((n, b) => n + paPdfBlockH(b) * f, 0)
     const last = pages[pages.length - 1]
     if (s.anexar && last && !last.capa && used + total <= cap) { page = last; cont = 1 } else novo()
     for (const b of s.blocks) {
-      if (b.t !== 'tabela') {
+      if (!_PA_PDF_DIVIDE.has(b.t)) {
         const h = paPdfBlockH(b) * f
         if (used + h > cap && page.blocks.length) novo()
         page.blocks.push(b); used += h
@@ -15104,8 +15389,9 @@ function paPdfPaginate(sections, opts = {}) {
       }
       let rest = b.rows, first = true
       while (rest.length) {
-        const fixo = (b.titulo ? 7 : 0) + 8 + 4
-        let fit = Math.floor(((cap - used) / f - fixo) / PA_PDF_GEO.linhaTab)
+        const livre = (cap - used) / f - paPdfBlockH({ ...b, rows: [] })
+        let fit = 0, acc = 0
+        while (fit < rest.length && acc + _paPdfRowH(b, rest[fit]) <= livre + 1e-9) { acc += _paPdfRowH(b, rest[fit]); fit++ }
         if (fit < Math.min(2, rest.length) && page.blocks.length) { novo(); continue }
         fit = Math.max(1, fit)
         const part = { ...b, rows: rest.slice(0, fit), titulo: b.titulo && !first ? b.titulo + ' (continuação)' : b.titulo }
@@ -15119,114 +15405,248 @@ function paPdfPaginate(sections, opts = {}) {
   return pages
 }
 
-// Barras horizontais (atual x anterior) em SVG; viewBox em mm. Rótulos escapados.
-function paSvgBars(itens, opts = {}) {
-  const W = 180, rowH = 8, padL = 40, padR = 24
-  const ok = v => typeof v === 'number' && Number.isFinite(v)
-  const xs = (itens || []).filter(i => ok(i.cur))
-  const H = xs.length * rowH + 4
-  const max = Math.max(1, ...xs.flatMap(i => [i.cur, ok(i.prev) ? i.prev : 0]))
-  const sx = v => Math.max(0, v) / max * (W - padL - padR)
-  const f = (v, d) => _paR(v, d)
-  const font = `font-family="'INFIT Inter', Arial, sans-serif"`
-  const linhas = xs.map((i, n) => {
-    const y = 2 + n * rowH
-    const prev = opts.comPrev && ok(i.prev) ? `<rect x="${padL}" y="${f(y + 1, 2)}" width="${f(sx(i.prev), 2)}" height="2.2" rx=".6" fill="#C9D2DF"/>` : ''
-    return `<text x="0" y="${f(y + 4.6, 2)}" font-size="3.2" fill="#1d2433" ${font}>${escHtml(i.label)}</text>${prev}`
-      + `<rect x="${padL}" y="${f(y + 3.6, 2)}" width="${f(sx(i.cur), 2)}" height="2.8" rx=".6" fill="${PA_PDF_MARCA.azul}"/>`
-      + `<text x="${f(padL + sx(i.cur) + 1.5, 2)}" y="${f(y + 6.1, 2)}" font-size="3" fill="#1d2433" ${font}>${escHtml(paFmt(i.cur, 2))}${opts.unit ? ' ' + escHtml(opts.unit) : ''}</text>`
-  }).join('')
-  return `<svg class="apdf-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}mm" height="${H}mm" role="img" aria-label="${escHtml(opts.aria || 'Gráfico de barras')}">${linhas}</svg>`
+// Régua com zonas coloridas, o valor de hoje e o anterior tracejado; viewBox em mm.
+// o: { min, max, zonas: [{ ate, cor }] (a última vai até max), v, prev, unit, W, compacto }.
+function paSvgGauge(o) {
+  const { min, max, zonas, v, prev } = o
+  const W = o.W || 180, cp = !!o.compacto, H = cp ? 8 : 24, y0 = cp ? 2.5 : 8.5, bh = cp ? 3 : 5
+  const ok = n => typeof n === 'number' && Number.isFinite(n)
+  const x = n => _paR((Math.min(max, Math.max(min, n)) - min) / (max - min) * W, 2)
+  const font = `font-family="'INFIT Inter', Arial, sans-serif"`, u = escHtml(o.unit || '')
+  const anc = n => x(n) < 12 ? 'start' : x(n) > W - 12 ? 'end' : 'middle'
+  let ini = min, out = ''
+  zonas.forEach((z, i) => {
+    const fim = i === zonas.length - 1 ? max : z.ate
+    out += `<rect x="${x(ini)}" y="${y0}" width="${_paR(Math.max(0, x(fim) - x(ini)), 2)}" height="${bh}" fill="${escHtml(z.cor)}"/>`
+    if (!cp && i < zonas.length - 1) out += `<text x="${x(fim)}" y="${_paR(y0 + bh + 3.6, 2)}" font-size="2.6" text-anchor="middle" fill="#5b6577" ${font}>${escHtml(paFmt(fim, 2))}</text>`
+    ini = fim
+  })
+  if (ok(prev)) {
+    out += `<line x1="${x(prev)}" x2="${x(prev)}" y1="${_paR(y0 - 1.6, 2)}" y2="${_paR(y0 + bh + 1.6, 2)}" stroke="#1d2433" stroke-width="${cp ? .3 : .35}" stroke-dasharray="1 .7"/>`
+    if (!cp) out += `<text x="${x(prev)}" y="${_paR(y0 + bh + 8, 2)}" font-size="2.7" text-anchor="${anc(prev)}" fill="#5b6577" ${font}>antes ${escHtml(paFmt(prev, 2))}${u}</text>`
+  }
+  if (ok(v)) {
+    out += `<rect x="${_paR(x(v) - (cp ? .45 : .6), 2)}" y="${_paR(y0 - (cp ? 1.8 : 2.6), 2)}" width="${cp ? .9 : 1.2}" height="${_paR(bh + (cp ? 3.6 : 4.4), 2)}" rx=".3" fill="${PA_PDF_MARCA.azul}"/>`
+    if (!cp) out += `<text x="${x(v)}" y="${_paR(y0 - 3.6, 2)}" font-size="3" font-weight="700" text-anchor="${anc(v)}" fill="${PA_PDF_MARCA.azul}" ${font}>Hoje ${escHtml(paFmt(v, 2))}${u}</text>`
+  }
+  return `<svg class="apdf-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}mm" height="${H}mm" role="img" aria-label="${escHtml(o.aria || 'Régua')}">${out}</svg>`
 }
 
-// Faixa de referência (ex.: gordura 13–24%) com o valor marcado; viewBox em mm.
-function paSvgFaixa(v, lo, hi, min, max, unit = '') {
-  const W = 180, H = 14, x = n => _paR((Math.min(max, Math.max(min, n)) - min) / (max - min) * W, 2)
-  const font = `font-family="'INFIT Inter', Arial, sans-serif"`
-  const u = escHtml(unit)
-  return `<svg class="apdf-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}mm" height="${H}mm" role="img" aria-label="Faixa ${escHtml(paFmt(lo))}–${escHtml(paFmt(hi))}${u}">`
-    + `<rect x="0" y="5" width="${W}" height="3" rx="1.5" fill="#E7ECF3"/>`
-    + `<rect x="${x(lo)}" y="5" width="${_paR(x(hi) - x(lo), 2)}" height="3" fill="${PA_PDF_MARCA.verde}" fill-opacity=".45"/>`
-    + `<rect x="${_paR(x(v) - .6, 2)}" y="2.6" width="1.2" height="7.8" rx=".4" fill="${PA_PDF_MARCA.azul}"/>`
-    + `<text x="${x(lo)}" y="13" font-size="2.8" text-anchor="middle" fill="#5b6577" ${font}>${escHtml(paFmt(lo))}${u}</text>`
-    + `<text x="${x(hi)}" y="13" font-size="2.8" text-anchor="middle" fill="#5b6577" ${font}>${escHtml(paFmt(hi))}${u}</text>`
-    + `</svg>`
+// Zonas das réguas (cores da marca: verde-azulado = adequado, laranja claro = atenção, laranja = alto).
+function _paPdfZonas(key, sex) {
+  const C = PA_PDF_MARCA
+  switch (key) {
+    case 'gordura': return { min: 5, max: 40, zonas: [{ ate: 13, cor: C.laranjaClaro }, { ate: 24, cor: C.verde }, { cor: C.laranja }] }
+    case 'visceral': return { min: 1, max: 20, zonas: [{ ate: 10, cor: C.verde }, { ate: 15, cor: C.laranjaClaro }, { cor: C.laranja }] }
+    case 'imc': return { min: 15, max: 40, zonas: [{ ate: 18.5, cor: C.laranjaClaro }, { ate: 25, cor: C.verde }, { ate: 30, cor: C.laranjaClaro }, { cor: C.laranja }] }
+    case 'rcq': {
+      const lim = sex === 'M' ? 0.9 : sex === 'F' ? 0.85 : null
+      return { min: 0.6, max: 1.2, zonas: lim ? [{ ate: lim, cor: C.verde }, { cor: C.laranja }] : [{ cor: '#C9D2DF' }] }
+    }
+    case 'rce': return { min: 0.3, max: 0.8, zonas: [{ ate: 0.5, cor: C.verde }, { cor: C.laranja }] }
+    case 'conicidade': return { min: 1, max: 1.6, zonas: [{ ate: 1.25, cor: C.verde }, { cor: C.laranja }] }
+  }
+  return null
+}
+
+const _paPdfCorEstado = e => e === 'melhor' ? 'apdf-melhor' : e === 'atencao' || e === 'pior' ? 'apdf-pior' : 'apdf-neutra'
+// Selo de variação: seta e delta (verde melhorou, laranja piorou, cinza neutro/manteve).
+function _paPdfBadge(delta, unit, estado) {
+  if (delta == null) return ''
+  const u = _paPdfUnidade(unit)
+  const igual = estado === 'manteve' || estado === 'igual'
+  const txt = igual ? '= manteve' : `${delta > 0 ? '↑' : '↓'} ${paFmt(Math.abs(delta), _paPdfCasas(unit))}${u ? ' ' + u : ''}`
+  return `<span class="apdf-badge ${_paPdfCorEstado(estado)}">${escHtml(txt)}</span>`
 }
 
 function _paPdfSeloHtml(s) {
   return `<span class="apdf-selo apdf-selo-${escHtml(s.id)}">${escHtml(s.simbolo)} ${escHtml(s.texto)}</span>`
 }
 
+// Cartão: rótulo, valor grande, selo de variação e "antes X".
 function _paPdfCardHtml(c) {
-  const u = _paPdfUnidade(c.unit)
-  let d = 'sem comparação'
-  if (c.prev != null) {
-    d = c.estado === 'manteve' ? '= manteve' : `${c.delta > 0 ? '↑' : '↓'} ${paFmt(Math.abs(c.delta), _paPdfCasas(c.unit))}${u ? ' ' + u : ''}`
-      + (c.estado === 'melhor' ? ' · melhor' : c.estado === 'atencao' ? ' · atenção' : '')
+  const u = _paPdfUnidade(c.unit), e = escHtml
+  const estado = c.estado || (c.trend === 'pior' ? 'atencao' : c.trend === 'igual' ? 'manteve' : c.trend)
+  return `<div class="apdf-card"><div class="apdf-card-l">${e(c.label)}</div>`
+    + `<div class="apdf-card-v">${e(_paPdfNum(c.cur, c.unit))}${u ? `<small>${e(u)}</small>` : ''}</div>`
+    + `<div class="apdf-card-d">${c.prev != null ? _paPdfBadge(c.delta, c.unit, estado) + `<span class="apdf-antes">antes ${e(_paPdfComU(c.prev, c.unit))}</span>`
+      : '<span class="apdf-antes">primeira medida</span>'}</div></div>`
+}
+
+// Pares de barras (anterior em azul, atual em verde-azulado), valor na ponta e delta à direita.
+function _paPdfParesHtml(b) {
+  const e = escHtml
+  const todos = b.colunas.flatMap(c => c.rows)
+  const max = Math.max(1, ...todos.flatMap(r => [r.cur, r.prev ?? 0]).map(Math.abs))
+  const w = v => _paR(Math.max(1.5, Math.abs(v) / max * 78), 1)
+  const item = r => {
+    const cls = r.trend === 'melhor' ? 'apdf-melhor' : r.trend === 'pior' ? 'apdf-pior' : 'apdf-neutra'
+    const u = _paPdfUnidade(r.unit)
+    return `<div class="apdf-par"><div class="apdf-par-top"><span class="apdf-par-l">${e(r.label)}</span>`
+      + (r.delta != null ? `<span class="apdf-par-d ${cls}">${e(_paPdfDelta(r.delta, r.unit) + (u ? ' ' + u : ''))}</span>` : '') + `</div>`
+      + (r.prev != null ? `<div class="apdf-barra"><i class="apdf-b-ant" style="width:${w(r.prev)}%"></i><em>${e(_paPdfNum(r.prev, r.unit))}</em></div>` : '')
+      + `<div class="apdf-barra"><i class="apdf-b-atu" style="width:${w(r.cur)}%"></i><em>${e(_paPdfNum(r.cur, r.unit))}</em></div></div>`
   }
-  const cls = c.estado === 'melhor' ? 'apdf-melhor' : c.estado === 'atencao' ? 'apdf-pior' : 'apdf-neutra'
-  return `<div class="apdf-card"><div class="apdf-card-l">${escHtml(c.label)}${c.metodo ? ' · ' + escHtml(c.metodo) : ''}</div>`
-    + `<div class="apdf-card-v">${escHtml(_paPdfNum(c.cur, c.unit))}${u ? `<small>${escHtml(u)}</small>` : ''}</div>`
-    + `<div class="apdf-card-d ${cls}">${escHtml(d)}</div></div>`
+  const temPrev = todos.some(r => r.prev != null)
+  const leg = `<div class="apdf-leg">${temPrev ? `<i class="apdf-b-ant"></i>${e(b.datas?.prev ? fmtDate(b.datas.prev) : 'anterior')}` : ''}`
+    + `<i class="apdf-b-atu"></i>${e(b.datas?.cur ? fmtDate(b.datas.cur) : 'atual')}</div>`
+  if (b.duas) return `<div class="apdf-pares apdf-pares-2">${b.colunas[0].rows.map(item).join('')}</div>${leg}`
+  return `<div class="apdf-pares apdf-pares-2">${b.colunas.map(c => `<div>${c.titulo ? `<div class="apdf-sub">${e(c.titulo)}</div>` : ''}${c.rows.map(item).join('')}</div>`).join('')}</div>${leg}`
+}
+
+// Barras divergentes dos perímetros: laranja = redução, verde-azulado = aumento.
+function _paPdfDivergenteHtml(b) {
+  const e = escHtml
+  const max = Math.max(0.5, ...b.rows.filter(r => r.delta != null).map(r => Math.abs(r.delta)))
+  return `<div class="apdf-sub apdf-caps">${e(b.titulo)}</div><div class="apdf-div">${b.rows.map(r => {
+    let barra = '<span class="apdf-novo">novo</span>', txt = `1ª medida · ${e(_paPdfComU(r.cur, 'cm'))}`, d = ''
+    if (r.delta != null) {
+      const w = _paR(Math.min(50, Math.abs(r.delta) / max * 50), 1)
+      barra = r.delta < 0 ? `<i class="apdf-div-neg" style="width:${w}%"></i>` : r.delta > 0 ? `<i class="apdf-div-pos" style="width:${w}%"></i>` : ''
+      txt = `${e(_paPdfNum(r.prev, 'cm'))} → ${e(_paPdfNum(r.cur, 'cm'))} cm`
+      d = `<span class="${r.delta < 0 ? 'apdf-laranja' : r.delta > 0 ? 'apdf-verde' : 'apdf-neutra'}">${e(_paPdfDelta(r.delta, 'cm'))}</span>`
+    }
+    return `<div class="apdf-div-l">${e(r.label)}</div><div class="apdf-div-bar">${barra}</div><div class="apdf-div-t">${txt}</div><div class="apdf-div-d">${d}</div>`
+  }).join('')}</div>`
+}
+
+const _paPdfRiscoCls = n => n === 'ok' ? 'apdf-verde' : n === 'atencao' ? 'apdf-laranja-claro' : n === 'alto' ? 'apdf-laranja' : 'apdf-neutra'
+const _paPdfFaixaTxt = s => String(s || '').replace(' (13–24%)', ' de 13 a 24%')
+
+function _paPdfRikliHtml(b) {
+  const e = escHtml
+  const un = (v, unit) => _paPdfNum(v, unit) + ' ' + ({ reps: 'rep.', passos: 'passos' }[unit] || unit)
+  const ref = (key, l) => {
+    const menor = key === 'levantar_caminhar'
+    if (l.lo != null && l.hi != null) return menor ? `≤ ${paFmt(l.hi)}` : `≥ ${paFmt(l.lo)}`
+    return l.lo != null ? `≥ ${paFmt(l.lo)}` : l.hi != null ? `≤ ${paFmt(l.hi)}` : '—'
+  }
+  const tendCls = t => t === 'Melhorou muito' || t === 'Melhorou' ? 'melhor' : t === 'Piorou' ? 'pior' : 'igual'
+  return `<table class="apdf-rj"><thead><tr><th>Teste</th><th class="apdf-num">Resultado</th><th class="apdf-num">Referência</th><th>Situação</th></tr></thead><tbody>${
+    b.rows.map(r => `<tr><td><div class="apdf-rj-n">${e(r.label)}</div><div class="apdf-rj-desc">${e(r.desc || '')}</div></td>`
+      + `<td class="apdf-num">${r.lados.map(l => `<div class="apdf-rj-l">${l.lado ? `<span class="apdf-lado">${e(l.lado)}</span>` : ''}`
+        + `<b>${e(un(l.cur, r.unit))}</b>${l.prev != null ? _paPdfBadge(l.delta, r.unit === 'reps' || r.unit === 'passos' ? '' : r.unit, tendCls(l.tendencia)) : ''}</div>`).join('')}</td>`
+      + `<td class="apdf-num">${r.lados.map(l => `<div class="apdf-rj-l">${e(ref(r.key, l))}</div>`).join('')}</td>`
+      + `<td>${r.lados.map(l => `<div class="apdf-rj-l">${_paPdfSeloHtml(l.selo)}</div>`).join('')}</td></tr>`).join('')}</tbody></table>`
 }
 
 function _paPdfBlockHtml(b) {
   const e = escHtml
   switch (b.t) {
-    case 'lead': return `<p class="apdf-lead">${e(b.texto)}</p>`
-    case 'lista': return `${b.titulo ? `<div class="apdf-sub">${e(b.titulo)}</div>` : ''}<ul class="apdf-lista">${b.itens.map(x => `<li>${e(x)}</li>`).join('')}</ul>`
-    case 'cards': return `<div class="apdf-cards">${b.cards.map(_paPdfCardHtml).join('')}</div>`
-    case 'frase': return `<div class="apdf-frase">${e(b.texto)}</div>`
+    case 'abertura': return b.lead
+      ? `<div class="apdf-abre"><h3 class="apdf-lead">${e(b.titulo)}</h3><p class="apdf-intro">${e(b.texto)}</p></div>`
+      : `<div class="apdf-abre${b.img ? ' apdf-abre-img' : ''}"><div><h3 class="apdf-titulo">${e(b.titulo)}</h3>${b.texto ? `<p class="apdf-intro">${e(b.texto)}</p>` : ''}</div>`
+        + (b.img ? `<img class="apdf-equip" data-img="${e(b.img)}" alt="">` : '') + `</div>`
+    case 'cards': return `<div class="apdf-cards apdf-cards-${b.cols}">${b.cards.map(_paPdfCardHtml).join('')}</div>`
+    case 'balanca': {
+      const xs = [['Massa livre de gordura', b.livre, 'apdf-b-livre'], ['Massa gorda', b.gorda, 'apdf-b-gorda']]
+      const max = Math.max(0.1, ...xs.map(x => Math.abs(x[1].delta)))
+      return `<div class="apdf-caixa apdf-caixa-cinza apdf-bal"><div class="apdf-sub">O que está por trás do Δ na balança</div>`
+        + xs.map(([l, c, cls]) => `<div class="apdf-bal-l"><span>${e(l)}</span><div class="apdf-bal-bar"><i class="${cls}" style="width:${_paR(Math.max(2, Math.abs(c.delta) / max * 100), 1)}%"></i></div>`
+          + `<b>${e(_paPdfDelta(c.delta, 'kg'))} kg</b></div>`).join('')
+        + (b.metodo ? `<div class="apdf-nota">Pelo método ${e(b.metodo)}.</div>` : '') + `</div>`
+    }
+    case 'destaques': return `<div class="apdf-sub">Destaques</div><ol class="apdf-dest">${b.itens.map((x, i) => {
+      const k = x.indexOf(': '), j = x.search(/[.!?](\s|$)/)
+      const corte = k > 0 ? k + 1 : j > 0 ? j + 1 : x.length
+      return `<li class="${i === 2 ? 'apdf-dest-3' : ''}"><span class="apdf-dest-n">${i + 1}</span><p><b>${e(x.slice(0, corte))}</b>${e(x.slice(corte))}</p></li>`
+    }).join('')}</ol>`
+    case 'pares': return _paPdfParesHtml(b)
     case 'paragrafo': return `${b.titulo ? `<div class="apdf-sub">${e(b.titulo)}</div>` : ''}<p class="apdf-p">${e(b.texto)}</p>`
+    case 'gauge': {
+      const z = _paPdfZonas(b.tipo)
+      if (b.tipo === 'gordura') {
+        const r = paRisk('gordura_pct', b.v)
+        return `<div class="apdf-gauge"><div class="apdf-sub">Onde ${e(paSujeito(b.tratamento))} está · % de gordura, faixa de 13 a 24%</div>`
+          + paSvgGauge({ ...z, v: b.v, prev: b.prev, unit: '%', aria: 'Gordura corporal' })
+          + (r ? `<div class="apdf-gauge-st ${_paPdfRiscoCls(r.nivel)}">${e((r.nivel === 'ok' ? '✓ ' : '! ') + _paPdfFaixaTxt(r.texto))}</div>` : '') + `</div>`
+      }
+      const r = paRisk('gordura_visceral', b.v)
+      return `<div class="apdf-gauge"><div class="apdf-sub">Gordura visceral · nível ${e(paFmt(b.v, 1))} · zonas 1–9, 10–14 e 15 ou mais</div>`
+        + paSvgGauge({ ...z, v: b.v, prev: b.prev, aria: 'Gordura visceral' })
+        + (r ? `<div class="apdf-gauge-st ${_paPdfRiscoCls(r.nivel)}">${e((r.nivel === 'ok' ? '✓ ' : '! ') + r.texto)}</div>` : '') + `</div>`
+    }
+    case 'caixa': return `<div class="apdf-caixa apdf-caixa-${e(b.cor)}"><div class="apdf-sub">${e(b.titulo)}</div>${b.textos.map(x => `<p>${e(x)}</p>`).join('')}</div>`
+    case 'caixas': return `<div class="apdf-caixas${b.itens.length > 1 ? ' apdf-caixas-2' : ''}">${b.itens.map(i =>
+      `<div class="apdf-caixa apdf-caixa-${e(i.cor)}"><div class="apdf-sub">${e(i.titulo)}</div>${i.textos.map(x => `<p>${e(x)}</p>`).join('')}</div>`).join('')}</div>`
+    case 'divergente': return _paPdfDivergenteHtml(b)
+    case 'indicadores': return `<div class="apdf-sub">Indicadores de saúde</div><div class="apdf-ind">${b.itens.map(x =>
+      `<div class="apdf-ind-i"><div class="apdf-card-l">${e(x.label)}</div><div class="apdf-ind-v">${e(_paPdfNum(x.cur, x.unit))}</div>`
+      + paSvgGauge({ ..._paPdfZonas(x.key, b.sexo), v: x.cur, prev: x.prev, W: 40, compacto: true, aria: x.label })
+      + `<div class="apdf-antes">${x.prev != null ? 'antes ' + e(_paPdfNum(x.prev, x.unit)) : 'primeira medida'}</div>`
+      + (x.risco ? `<div class="apdf-ind-r ${_paPdfRiscoCls(x.risco.nivel)}">${e(x.risco.texto)}</div>` : '') + `</div>`).join('')}</div>`
+    case 'rjhero': return `<div class="apdf-hero"><b>${e(String(b.n))}</b><span>de ${e(String(b.total))} ${b.total === 1 ? 'teste' : 'testes'} ${b.n === 1 ? 'já está' : 'já estão'} na referência para a idade</span></div>`
+    case 'rikli': return _paPdfRikliHtml(b)
+    case 'linha6': return `<div class="apdf-linha6"><span class="apdf-rj-n">Caminhada de 6 minutos</span><span>${e(b.texto)}</span></div>`
+    case 'nota': return `<p class="apdf-nota">${e(b.texto)}</p>`
+    case 'parecer': return `<div class="apdf-parecer${b.primeiro ? ' apdf-parecer-1' : ''}${b.ultimo ? ' apdf-parecer-fim' : ''}${b.fimPar ? ' apdf-parecer-par' : ''}">`
+      + (b.titulo ? `<div class="apdf-parecer-t">${e(b.titulo)}</div>` : '') + `<p>${e(b.texto)}</p></div>`
+    case 'duas': {
+      const metas = b.metas.length ? `<div><div class="apdf-sub">Metas para a próxima avaliação</div><table class="apdf-metas"><tbody>${
+        b.metas.map(x => `<tr><td>${e(x.medida)}</td><td>${e(x.alvo)}</td></tr>`).join('')}</tbody></table></div>` : ''
+      const prep = b.preparo.itens.length ? `<div><div class="apdf-sub">Como se preparar</div>${b.preparo.intro ? `<p class="apdf-intro">${e(b.preparo.intro)}</p>` : ''}`
+        + `<ul class="apdf-lista">${b.preparo.itens.map(x => `<li>${e(x)}</li>`).join('')}</ul></div>` : ''
+      return `<div class="apdf-duas${metas && prep ? ' apdf-duas-2' : ''}">${metas}${prep}</div>`
+    }
+    case 'metodos': return `<p class="apdf-metodos">${e(b.texto)}</p>`
     case 'tabela': return `${b.titulo ? `<div class="apdf-sub">${e(b.titulo)}</div>` : ''}<table class="apdf-tab"><thead><tr>${
       b.cols.map((c, i) => `<th${b.num[i] ? ' class="apdf-num"' : ''}>${e(c)}</th>`).join('')}</tr></thead><tbody>${
       b.rows.map(r => `<tr>${r.map((c, i) => `<td class="${b.num[i] ? 'apdf-num ' : ''}${e(c.cls || '')}">${c.selo ? _paPdfSeloHtml(c.selo) : e(c.txt)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
-    case 'barras': return paSvgBars(b.itens, { unit: b.unit, comPrev: b.comPrev, aria: 'Dobras cutâneas' })
-      + `<div class="apdf-leg"><i style="background:${PA_PDF_MARCA.azul}"></i>atual${b.comPrev ? '<i style="background:#C9D2DF"></i>anterior' : ''}</div>`
-    case 'faixa': {
-      const r = paRisk('gordura_pct', b.v)
-      return `<div class="apdf-sub">${e(b.titulo)}: ${e(paFmt(b.v, 2))}${e(b.unit)} <span class="${r?.nivel ? 'apdf-' + e(r.nivel) : ''}">(${e(r ? (r.nivel === 'ok' ? '✓ ' : '! ') + r.texto : '')})</span></div>`
-        + paSvgFaixa(b.v, b.lo, b.hi, b.min, b.max, b.unit)
-    }
-    case 'metas': return `<div class="apdf-sub">${e(b.titulo)}</div><table class="apdf-metas"><tbody>${
-      b.itens.map(x => `<tr><td>${e(x.medida)}</td><td>${e(x.alvo)}</td></tr>`).join('')}</tbody></table>`
     case 'assinatura': {
-      const nome = String(b.nome || '').trim(), av = String(b.avaliador || '').trim()
-      const extra = [b.titulo, b.registro].map(x => String(x || '').trim()).filter(Boolean)
+      const nome = String(b.nome || '').trim()
+      const info = [b.titulo, b.registro].map(x => String(x || '').trim()).filter(Boolean).join(' · ')
       return `<div class="apdf-ass"><div class="apdf-ass-linha"></div>`
-        + (nome ? `<div class="apdf-ass-nome">${e(nome)}</div>` : '')
-        + extra.map(x => `<div class="apdf-ass-av">${e(x)}</div>`).join('')
-        + (av ? `<div class="apdf-ass-av">Avaliador: ${e(av)}</div>` : '')
-        + (!nome && !av ? '<div class="apdf-ass-av">Avaliador</div>' : '') + `</div>`
+        + `<div class="apdf-ass-nome">${e(nome || 'Avaliador')}</div>` + (info ? `<div class="apdf-ass-av">${e(info)}</div>` : '') + `</div>`
     }
   }
   return ''
 }
 
+// Tamanho do nome na capa (2 linhas no máximo): 60 pt até 22 letras, menor nos nomes longos.
+function _paPdfNomeTam(nome) {
+  const n = String(nome || '').length, maior = Math.max(0, ...String(nome || '').split(/\s+/).map(w => w.length))
+  if (n <= 22 && maior <= 11) return 60
+  if (n <= 30 && maior <= 14) return 46
+  if (n <= 42 && maior <= 18) return 36
+  return 28
+}
+
 function _paPdfCapaHtml(c, imgs) {
-  const par = [['Avaliação', c.titulo], ['Objetivo', c.objetivo], ['Avaliador', c.avaliador], ['Sexo', c.sexo], ['Idade', c.idade],
-    ['Data', c.data ? fmtDate(c.data) : ''], ['Comparada com', c.prevData ? fmtDate(c.prevData) : '']].filter(([, v]) => v)
-  return `<div class="apdf-capa-top"><div class="apdf-capa-k">Relatório de avaliação física</div>`
-    + `<h1 class="apdf-capa-nome">${escHtml(c.aluno || 'Aluno')}</h1>`
-    + `<div class="apdf-capa-data">${c.data ? escHtml(fmtDate(c.data)) : ''}${c.prevData ? ' · comparada com ' + escHtml(fmtDate(c.prevData)) : ''}</div></div>`
-    + `<dl class="apdf-capa-info">${par.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('')}</dl>`
-    + (imgs.logo ? `<img class="apdf-capa-logo" src="${escHtml(imgs.logo)}" alt="${escHtml(PA_PDF_MARCA.nome)}">`
-      : `<div class="apdf-capa-mono">${escHtml(PA_PDF_MARCA.nome)}</div>`)
+  const e = escHtml
+  const data = c.data ? fmtDate(c.data).split('/').join(' · ') : ''
+  const cmp = c.prevData && c.data ? `Comparativo entre as avaliações de ${fmtDate(c.prevData)} e ${fmtDate(c.data)}` : 'Primeira avaliação'
+  return `<div class="apdf-capa-fundo"></div>`
+    + `<svg class="apdf-capa-onda" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 34" preserveAspectRatio="none"><path d="M0 16 C 38 34, 74 2, 118 14 S 184 30, 210 6 L 210 34 L 0 34 Z" fill="#fff"/></svg>`
+    + `<div class="apdf-capa-top"><span>Relatório de avaliação física</span><span>${e(data)}</span></div>`
+    + `<div class="apdf-capa-aluno"><div class="apdf-capa-k">Aluno</div>`
+    + `<h1 class="apdf-capa-nome" style="font-size:${_paPdfNomeTam(c.aluno)}pt">${e(c.aluno || 'Aluno')}</h1>`
+    + `<div class="apdf-capa-lima"></div><div class="apdf-capa-cmp">${e(cmp)}</div></div>`
+    + `<div class="apdf-capa-info">`
+    + (c.objetivo ? `<div class="apdf-capa-rot">Objetivo</div><div class="apdf-capa-obj">${e(c.objetivo)}</div>` : '')
+    + (c.avaliador ? `<div class="apdf-capa-rot">Avaliador</div><div class="apdf-capa-av">${e(c.avaliador)}</div>`
+      + (c.avaliadorInfo ? `<div class="apdf-capa-avi">${e(c.avaliadorInfo)}</div>` : '') : '')
+    + `</div>`
+    + (imgs.logo ? `<img class="apdf-capa-logo" src="${e(imgs.logo)}" alt="${e(PA_PDF_MARCA.nome)}">`
+      : `<div class="apdf-capa-mono">${e(PA_PDF_MARCA.nome)}</div>`)
 }
 
 // Páginas -> HTML. ctx: { imgs: { logo, dobras, bio, perimetria: src só se carregou }, aluno, data,
-// compactos: [ids de seção com fonte menor] }. Rodapé "INFIT · n/N" fixo em toda página.
+// prevData, compactos: [ids de seção com fonte menor] }. Capa sem rodapé; nas demais, cabeçalho
+// "SEÇÃO" + "Nome · dd/mm → dd/mm/aaaa" e rodapé com a assinatura e "INFIT · n/N".
 function paPdfHtml(pages, ctx = {}) {
-  const imgs = ctx.imgs || {}, comp = ctx.compactos || []
-  const kicker = [ctx.aluno, ctx.data ? fmtDate(ctx.data) : ''].filter(Boolean).join(' · ')
+  const imgs = ctx.imgs || {}, comp = ctx.compactos || [], e = escHtml
+  const datas = ctx.prevData && ctx.data ? `${fmtDate(ctx.prevData).slice(0, 5)} → ${fmtDate(ctx.data)}` : ctx.data ? fmtDate(ctx.data) : ''
+  const meta = [ctx.aluno, datas].filter(Boolean).join(' · ')
+  const A = PA_PDF_ASSINATURA
+  const ass = [A.nome, A.titulo, A.registro].map(x => String(x || '').trim()).filter(Boolean).join(' · ')
   return pages.map(p => {
-    const foot = `<footer class="apdf-foot">${escHtml(PA_PDF_MARCA.nome)} · ${p.n}/${p.total}</footer>`
-    if (p.capa) return `<section class="apdf-page apdf-capa" data-sec="capa">${_paPdfCapaHtml(p.blocks[0].capa, imgs)}${foot}</section>`
-    const dir = p.img && imgs[p.img] ? `<img class="apdf-equip" src="${escHtml(imgs[p.img])}" alt="">`
-      : imgs.logo ? `<img class="apdf-logo-s" src="${escHtml(imgs.logo)}" alt="">` : ''
-    return `<section class="apdf-page${comp.includes(p.sec) ? ' apdf-compacto' : ''}" data-sec="${escHtml(p.sec)}"><div class="apdf-band"></div>`
-      + `<header class="apdf-head"><div class="apdf-kicker">${escHtml(kicker)}</div><h2 class="apdf-h">${escHtml(p.titulo)}</h2>${dir}</header>`
-      + `<div class="apdf-body">${p.blocks.map(_paPdfBlockHtml).join('')}</div>${foot}</section>`
+    if (p.capa) return `<section class="apdf-page apdf-capa" data-sec="capa">${_paPdfCapaHtml(p.blocks[0].capa, imgs)}</section>`
+    const foot = `<footer class="apdf-foot"><span>${e(ass)}</span><b>${e(PA_PDF_MARCA.nome)} · ${p.n}/${p.total}</b></footer>`
+    const corpo = p.blocks.map(_paPdfBlockHtml).join('')
+      .replace(/<img class="apdf-equip" data-img="(\w+)" alt="">/g, (_, k) => imgs[k] ? `<img class="apdf-equip" src="${e(imgs[k])}" alt="">` : '')
+    return `<section class="apdf-page${comp.includes(p.sec) ? ' apdf-compacto' : ''}" data-sec="${e(p.sec)}">`
+      + `<header class="apdf-head"><h2 class="apdf-h">${e(p.titulo)}</h2><span class="apdf-meta">${e(meta)}</span></header>`
+      + `<div class="apdf-body">${corpo}</div>${foot}</section>`
   }).join('')
 }
 
@@ -16778,8 +17198,12 @@ async function _paExtractTextPages(bytes) {
 }
 
 // Linhas da revisão: o catálogo inteiro (vazio = "não encontrado") + o que veio do PDF ou do banco.
+// Rikli & Jones de lado único (chave sem _d / _e) só aparece quando a avaliação já tem esse valor.
 function _paReviewRows(found) {
-  const rows = PA_CATALOG.map(c => ({ grp: c.grp, key: c.key, label: c.label, unit: c.unit, value: '', custom: false }))
+  const antigo = c => c.grp === 'rikli_jones' && PA_RIKLI_LADOS[c.key]
+    && !found.some(m => m.grp === c.grp && m.key === c.key && m.value != null)
+  const rows = PA_CATALOG.filter(c => !antigo(c))
+    .map(c => ({ grp: c.grp, key: c.key, label: c.label, unit: c.unit, value: '', custom: false }))
   for (const m of found) {
     const r = rows.find(x => x.grp === m.grp && x.key === m.key)
     const value = m.value == null ? '' : String(m.value).replace('.', ',')
@@ -19902,7 +20326,7 @@ function _apdfFonts() {
 // Pagina, desenha e mede. Devolve { ok: true } ou { ok: false, secao }.
 async function _apdfLayout(root, sections, ctx) {
   const fatores = {}, compactos = []
-  const temTexto = id => sections.find(s => s.id === id)?.blocks.some(b => ['frase', 'paragrafo', 'lista', 'lead', 'metas'].includes(b.t))
+  const temTexto = id => sections.find(s => s.id === id)?.blocks.some(b => ['paragrafo', 'destaques', 'abertura', 'parecer', 'caixa', 'caixas', 'duas'].includes(b.t))
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const pages = paPdfPaginate(sections, { fatores })
     root.innerHTML = paPdfHtml(pages, { ...ctx, compactos })
@@ -19954,7 +20378,7 @@ async function exportAssessmentPdf(id) {
     page.id = 'wpdf-page'
     page.textContent = '@page { size: A4; margin: 0; }'
     document.head.appendChild(page)
-    const res = await _apdfLayout(root, sections, { imgs, aluno: model.capa.aluno, data: a.assessed_at })
+    const res = await _apdfLayout(root, sections, { imgs, aluno: model.capa.aluno, data: a.assessed_at, prevData: model.capa.prevData })
     if (!res.ok) {
       _wpdfCleanup()
       toast(`${res.secao}: o conteúdo não coube nas páginas. Encurte o texto dessa parte e tente de novo.`, 'error')
