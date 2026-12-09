@@ -99,7 +99,7 @@ create table public.assessment_measurements (
   grp            text        not null,
   key            text        not null,
   label          text        not null,
-  value          numeric,
+  value          numeric(10,4),                             -- tipo real no banco (conferido 2026-12-09 no ensaio da 2c: 22003 acima de 999999.9999)
   unit           text        not null,
   position       integer     not null default 0,
   created_at     timestamptz not null default now(),
