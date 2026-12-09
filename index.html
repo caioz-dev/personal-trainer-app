@@ -2628,6 +2628,25 @@
                  color: var(--text-muted); background: var(--accent-a10); border: 1px solid var(--accent-a20); vertical-align: 1px; }
     .pa-rv-src[hidden] { display: none; }
     .pa-rv-bad .pa-rv-value { border-color: var(--danger); background: var(--danger-a08); }
+    /* Fase 1: valor calculado, risco, referência do Rikli & Jones e comparativo. */
+    .pa-rv-calc[hidden] { display: none; }
+    .pa-rv-info  { grid-column: 1 / -1; font-size: .72rem; color: var(--text-muted); }
+    .pa-rv-info:empty { display: none; }
+    .pa-rv-info.pa-risk-alto { color: var(--danger); }
+    .pa-rv-info.pa-risk-atencao { color: var(--warning); }
+    .pa-rv-ref { grid-column: 1 / -1; display: flex; gap: .4rem; align-items: center; font-size: .72rem; color: var(--text-muted); }
+    .pa-rv-ref input { width: 5.5rem; padding: .25rem .4rem; }
+    .pa-ctx { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem .75rem; margin-bottom: .5rem; }
+    .pa-cmp-wrap { overflow-x: auto; margin-top: .75rem; }
+    .pa-cmp { border-collapse: collapse; width: 100%; font-size: .8rem; }
+    .pa-cmp th, .pa-cmp td { padding: .35rem .5rem; border-bottom: 1px solid var(--border-subtle); text-align: right; vertical-align: top; white-space: nowrap; }
+    .pa-cmp th:first-child, .pa-cmp td:first-child { text-align: left; white-space: normal; min-width: 8rem; }
+    .pa-cmp .pa-cmp-grp td { font-weight: 700; color: var(--text-muted); text-align: left; padding-top: .75rem; }
+    .pa-cmp-d { display: block; font-size: .7rem; color: var(--text-muted); }
+    .pa-cmp-melhor { color: var(--success); }
+    .pa-cmp-pior { color: var(--danger); }
+    .pa-cmp-sel { display: flex; flex-direction: column; gap: .35rem; max-height: 12rem; overflow-y: auto; }
+    .pa-cmp-sel label { display: flex; gap: .5rem; align-items: center; font-size: .85rem; }
     /* Revisão dos exames de sangue (E2): caixa por exame e por grupo; só os marcados são salvos. */
     .ex-rv-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .75rem; }
     .ex-rv-meta .form-group { margin-bottom: .5rem; }
@@ -3405,9 +3424,10 @@
     <form id="pa-form" onsubmit="savePhysicalAssessment(event)" novalidate>
       <div class="form-group" id="pa-kind-group">
         <label for="pa-kind">Tipo *</label>
-        <select id="pa-kind" class="form-control">
-          <option value="fisica">Avaliação física</option>
-          <option value="exame_sangue">Exame de sangue</option>
+        <select id="pa-kind" class="form-control" onchange="_paKindChanged()">
+          <option value="fisica">Avaliação física (PDF)</option>
+          <option value="manual">Avaliação física manual (sem PDF)</option>
+          <option value="exame_sangue">Exame de sangue (PDF)</option>
         </select>
       </div>
       <div class="form-group">
@@ -3421,6 +3441,31 @@
       <div class="form-group" id="pa-file-group">
         <label>Arquivo PDF (até 10 MB) *</label>
         <input id="pa-file" class="form-control" type="file" accept="application/pdf,.pdf">
+      </div>
+      <div id="pa-fisica-group">
+        <div class="pa-ctx">
+          <div class="form-group" style="margin:0">
+            <label for="pa-sex">Sexo</label>
+            <select id="pa-sex" class="form-control">
+              <option value="">Não informado</option>
+              <option value="M">Masculino</option>
+              <option value="F">Feminino</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin:0">
+            <label for="pa-age">Idade na avaliação</label>
+            <input id="pa-age" class="form-control" type="number" min="1" max="120" step="1" inputmode="numeric">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="pa-objetivo">Objetivo</label>
+          <input id="pa-objetivo" class="form-control" type="text" maxlength="300" placeholder="Ex: reduzir gordura e ganhar força">
+        </div>
+        <div class="form-group">
+          <label for="pa-avaliador">Avaliador</label>
+          <input id="pa-avaliador" class="form-control" type="text" maxlength="120">
+        </div>
+        <div style="font-size:.75rem;color:var(--text-muted)">Sexo e idade entram no cálculo do percentual de gordura (Jackson &amp; Pollock 7 dobras).</div>
       </div>
       <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.5rem;flex-wrap:wrap">
         <button type="button" class="btn btn-outline btn-sm" onclick="closePaModal()">Cancelar</button>
@@ -3444,6 +3489,19 @@
     <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.25rem;flex-wrap:wrap">
       <button type="button" class="btn btn-outline btn-sm" onclick="closePaReview()">Cancelar</button>
       <button type="button" id="pa-review-btn" class="btn btn-primary btn-sm" onclick="savePaReview()">Confirmar e salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: comparar 2 ou mais avaliações físicas do aluno (fase 1) -->
+<div id="pa-compare-modal" class="routine-modal-overlay" style="display:none" onclick="if(event.target===this)closePaCompare()">
+  <div class="routine-modal-card" style="max-width:860px">
+    <div style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em">Comparar avaliações</div>
+    <div style="font-size:.78rem;color:var(--text-muted);margin:.25rem 0 .75rem">Marque 2 ou mais avaliações físicas. Cada coluna mostra o valor e, abaixo, a variação e o valor anterior. Verde = melhora, vermelho = piora; sem cor = medida sem direção.</div>
+    <div id="pa-compare-sel" class="pa-cmp-sel"></div>
+    <div id="pa-compare-body"></div>
+    <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.25rem;flex-wrap:wrap">
+      <button type="button" class="btn btn-outline btn-sm" onclick="closePaCompare()">Fechar</button>
     </div>
   </div>
 </div>
@@ -3807,6 +3865,7 @@ let _wiRoutine              = null   // importar rotina: { studentId, studentNam
 let _wiBusy                 = false  // importar treino: leitura em andamento
 let _wiNewRoutine           = null   // importar rotina: { id, name, studentId, saved } rotina já criada, até salvar o 1º treino dela (S13)
 let _paReview               = null   // revisão dos dados da avaliação aberta: { assessmentId, studentId, rows, ... }
+let _paCmp                  = null   // comparativo aberto: { studentId, selected: Set, meas: { [assessmentId]: [...] } }
 let _pdfjsPromise           = null   // carga única do pdf.js (módulo e worker conferidos por SRI)
 const _tplClosedFolders     = new Set()   // pastas recolhidas na tela (só nesta aba)
 
@@ -4008,6 +4067,9 @@ function resetAppState() {
   _paReview                   = null
   const paReviewModal = document.getElementById('pa-review-modal')
   if (paReviewModal) paReviewModal.style.display = 'none'
+  _paCmp                      = null
+  const paCmpModal = document.getElementById('pa-compare-modal')
+  if (paCmpModal) paCmpModal.style.display = 'none'
   _exReview                   = null
   const exReviewModal = document.getElementById('ex-review-modal')
   if (exReviewModal) exReviewModal.style.display = 'none'
@@ -13083,7 +13145,7 @@ const _RELOAD_BLOCKING_OVERLAYS = ['execution-overlay', 'live-execution-overlay'
   'review-modal', 'comparison-modal', 'timer-modal-overlay', 'password-reset-overlay', 'manual-exec-modal-overlay',
   'routine-modal', 'unlink-modal', 'body-data-modal', 'bulk-delete-modal', 'dup-modal-overlay',
   'dup-routine-modal-overlay', 'reorder-modal-overlay', 'replicate-modal-overlay', 'tpl-folder-modal',
-  'tpl-move-modal', 'use-tpl-modal', 'pa-modal', 'pa-review-modal', 'archive-modal']
+  'tpl-move-modal', 'use-tpl-modal', 'pa-modal', 'pa-review-modal', 'pa-compare-modal', 'archive-modal']
 function _hasWorkInProgress() {
   if (timerInterval || currentWorkoutData || _execPhase || _pendingExecutionsSave) return true
   if (_liveSessionId || _liveTimerInterval) return true
@@ -13149,15 +13211,18 @@ function initUpdateCheck() {
 // AVALIAÇÕES FÍSICAS EM PDF (item 4, fase 1) — ficha do aluno, só personal
 // ─────────────────────────────────────────────
 // Bucket privado physical-assessments, arquivo em {personal}/{aluno}/{uuid}.pdf.
-// A RLS (tabela e storage) só deixa o personal com vínculo ativo; o aluno não vê.
-// Sem consentimento nem leitura de valores ainda. Abrir = URL assinada de 60 s.
+// A RLS (tabela e storage) deixa o personal com vínculo ativo; o aluno vê só as avaliações
+// publicadas (published_at não nulo). Avaliação manual (fase 1) não tem arquivo
+// (file_path nulo, entry_source 'manual'). Abrir = URL assinada de 60 s.
 const PA_BUCKET    = 'physical-assessments'
 const PA_MAX_BYTES = 10 * 1024 * 1024
 
+// A RLS também responde 42501 ("violates row-level security"): só ela vira "sem vínculo";
+// 42501 sem RLS (falta de privilégio, ex.: coluna não liberada) é "sem permissão".
 function _paErrMsg(error) {
   const m = error?.message || ''
-  if (error?.code === '42501' || /row-level security|violates row-level/i.test(m))
-    return 'Sem vínculo ativo com este aluno.'
+  if (/row-level security|violates row-level/i.test(m)) return 'Sem vínculo ativo com este aluno.'
+  if (error?.code === '42501' || /permission denied/i.test(m)) return 'Sem permissão para esta ação.'
   if (/exceeded the maximum allowed size|payload too large/i.test(m)) return 'O arquivo passa de 10 MB.'
   if (/mime type|invalid_mime_type/i.test(m)) return 'Só arquivos PDF são aceitos.'
   return m || 'erro desconhecido'
@@ -13183,18 +13248,28 @@ function _renderPaItem(a) {
   const exam = a.kind === 'exame_sangue', n = a._savedCount || 0, pl = n === 1 ? '' : 's'
   const saved = !n ? '' : exam ? ` · ${n} exame${pl} salvo${pl}` : ` · ${n} medida${pl} salva${pl}`
   const coleta = exam && a.collected_at ? ` · coleta ${escHtml(fmtDate(exTsToInput(a.collected_at).slice(0, 10)))}` : ''
+  const f = paItemFlags(a)
+  const badge = f.draft
+    ? '<span class="badge badge-same" title="O aluno ainda não vê">Rascunho</span>'
+    : '<span class="badge badge-up" title="O aluno vê">Publicada</span>'
+  const pdfBtns = f.hasFile ? `
+        <button class="btn btn-outline btn-sm" title="Ler os valores do PDF e revisar" onclick="readAssessmentPdf('${a.id}')">${icon('table-2')} Ler PDF</button>` : ''
+  const openBtn = f.hasFile ? `
+        <button class="btn btn-outline btn-sm" title="Abrir PDF" onclick="openPhysicalAssessment('${a.id}')">${icon('eye')} Abrir</button>` : ''
+  const pubBtn = f.draft
+    ? `<button class="btn btn-primary btn-sm" title="Liberar para o aluno ver" onclick="setPaPublished('${a.id}', true)">${icon('check')} Publicar</button>`
+    : `<button class="btn btn-outline btn-sm" title="Esconder do aluno (volta a rascunho)" onclick="setPaPublished('${a.id}', false)">${icon('lock-keyhole')} Despublicar</button>`
   return `
     <div class="tpl-item">
       <div class="tpl-item-main">
-        <div class="tpl-item-name">${icon(exam ? 'heart-pulse' : 'clipboard-list')} ${escHtml(a.title)}</div>
-        <div class="tpl-item-meta">${exam ? 'Exame de sangue · ' : ''}${escHtml(fmtDate(a.assessed_at))}${coleta}${saved}${a._hasReport ? ' · relatório salvo' : ''}</div>
+        <div class="tpl-item-name">${icon(exam ? 'heart-pulse' : 'clipboard-list')} ${escHtml(a.title)} ${badge}</div>
+        <div class="tpl-item-meta">${exam ? 'Exame de sangue · ' : f.manual ? 'Manual · ' : ''}${escHtml(fmtDate(a.assessed_at))}${coleta}${saved}${a._hasReport ? ' · relatório salvo' : ''}</div>
       </div>
-      <div class="tpl-item-actions">
-        <button class="btn btn-outline btn-sm" title="Ler os valores do PDF e revisar" onclick="readAssessmentPdf('${a.id}')">${icon('table-2')} Ler PDF</button>
-        <button class="btn btn-outline btn-sm" title="Ver e editar os dados salvos" onclick="openAssessmentData('${a.id}')">Dados</button>
-        <button class="btn btn-outline btn-sm" title="Abrir PDF" onclick="openPhysicalAssessment('${a.id}')">${icon('eye')} Abrir</button>
-        <button class="btn btn-outline btn-sm" title="Editar título e data" onclick="openPaModal('${a.id}')">${icon('pencil')}</button>
-        <button class="btn btn-sm btn-ghost-danger" title="Apagar PDF e dados" onclick="deletePhysicalAssessment('${a.id}')">${icon('trash-2')}</button>
+      <div class="tpl-item-actions">${pdfBtns}
+        <button class="btn btn-outline btn-sm" title="Ver e editar os dados salvos" onclick="openAssessmentData('${a.id}')">Dados</button>${openBtn}
+        ${pubBtn}
+        <button class="btn btn-outline btn-sm" title="${exam ? 'Editar título e data' : 'Editar título, data, sexo, idade, objetivo e avaliador'}" onclick="openPaModal('${a.id}')">${icon('pencil')}</button>
+        <button class="btn btn-sm btn-ghost-danger" title="${f.hasFile ? 'Apagar PDF e dados' : 'Apagar avaliação e dados'}" onclick="deletePhysicalAssessment('${a.id}')">${icon('trash-2')}</button>
       </div>
     </div>`
 }
@@ -13208,6 +13283,8 @@ async function renderSheetAssessments(studentId) {
       <div class="section-label" style="margin-bottom:0">Avaliações e exames</div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
         <button class="btn btn-outline btn-sm" title="Gráficos de evolução dos exames e das avaliações" onclick="toggleSheetEvolution()">${icon('chart-line')} Evolução</button>
+        <button class="btn btn-outline btn-sm" title="Comparar 2 ou mais avaliações físicas" onclick="openPaCompare()">${icon('arrow-up-down')} Comparar</button>
+        <button class="btn btn-outline btn-sm" title="Registrar avaliação física sem PDF" onclick="openPaModal(null, 'manual')">${icon('notebook-pen')} Nova avaliação manual</button>
         <button class="btn btn-primary btn-sm" onclick="openPaModal()">${icon('plus')} Enviar PDF</button>
         <button class="btn btn-sm btn-ghost-danger" title="Apagar todas as avaliações e exames deste aluno, a pedido dele" onclick="askPurgeStudentData('${studentId}')">${icon('trash-2')} Apagar a pedido do aluno</button>
       </div>
@@ -13216,7 +13293,7 @@ async function renderSheetAssessments(studentId) {
   box.innerHTML = head + '<div class="loading"><div class="spinner"></div>Carregando…</div>'
 
   const { data, error } = await sb.from('physical_assessments')
-    .select('id, title, assessed_at, file_path, created_at, kind, collected_at, lab')
+    .select('id, title, assessed_at, file_path, created_at, kind, collected_at, lab, published_at, entry_source, sex, age_at_assessment, objetivo, avaliador')
     .eq('student_id', studentId).eq('personal_id', me.id)
     .order('assessed_at', { ascending: false }).order('created_at', { ascending: false })
   // A ficha pode ter mudado de aluno (ou de tela) enquanto a consulta voltava.
@@ -13247,7 +13324,117 @@ async function renderSheetAssessments(studentId) {
   if (_evoBox(studentId)?.dataset.open === '1') loadSheetEvolution(studentId)
 }
 
-function openPaModal(editId = null) {
+// Publicar / despublicar (fase 1): só a coluna published_at (UPDATE por coluna no banco;
+// a policy de UPDATE já exige o personal dono com vínculo ativo). Rascunho = aluno não vê.
+async function setPaPublished(id, on) {
+  if (!_isUuid(id) || _paBusy) return
+  const a = _paList.find(x => x.id === id)
+  if (!a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
+  _paBusy = true
+  try {
+    const { data, error } = await sb.from('physical_assessments')
+      .update({ published_at: on ? new Date().toISOString() : null })
+      .eq('id', id).eq('personal_id', me.id).select('id')
+    if (error) { toast('Erro ao ' + (on ? 'publicar: ' : 'despublicar: ') + _paErrMsg(error), 'error'); return }
+    if (!data?.length) { toast('Avaliação não encontrada ou sem vínculo ativo com o aluno.', 'error'); return }
+    toast(on ? 'Publicada: o aluno já pode ver.' : 'Voltou a rascunho: o aluno não vê mais.', 'success')
+  } finally {
+    _paBusy = false
+    renderSheetAssessments(a.student_id)
+  }
+}
+
+// ── Comparativo entre avaliações físicas (fase 1) ──
+// Só avaliações físicas (PDF ou manual) do aluno aberto. Começa com as 2 mais recentes marcadas.
+function openPaCompare() {
+  const studentId = document.getElementById('sheet-assessments')?.dataset.studentId
+  if (!_isUuid(studentId)) return
+  const fis = _paList.filter(a => a.kind === 'fisica' && _isUuid(a.id))
+  if (fis.length < 2) { toast('É preciso ter pelo menos 2 avaliações físicas para comparar.', 'info'); return }
+  _paCmp = { studentId, selected: new Set(fis.slice(0, 2).map(a => a.id)), meas: {} }
+  document.getElementById('pa-compare-sel').innerHTML = fis.map(a => `
+    <label><input type="checkbox" value="${a.id}"${_paCmp.selected.has(a.id) ? ' checked' : ''} onchange="_paCmpToggle('${a.id}', this.checked)">
+      ${escHtml(fmtDate(a.assessed_at))} · ${escHtml(a.title)}${paItemFlags(a).manual ? ' <span class="evo-muted">(manual)</span>' : ''}</label>`).join('')
+  document.getElementById('pa-compare-modal').style.display = 'flex'
+  _paCmpRender()
+}
+
+function closePaCompare() {
+  document.getElementById('pa-compare-modal').style.display = 'none'
+  document.getElementById('pa-compare-sel').innerHTML = ''
+  document.getElementById('pa-compare-body').innerHTML = ''
+  _paCmp = null
+}
+
+function _paCmpToggle(id, on) {
+  if (!_paCmp || !_isUuid(id)) return
+  if (on) _paCmp.selected.add(id); else _paCmp.selected.delete(id)
+  _paCmpRender()
+}
+
+async function _paCmpRender() {
+  const st = _paCmp
+  const body = document.getElementById('pa-compare-body')
+  if (!st || !body) return
+  const ids = [...st.selected]
+  if (ids.length < 2) { body.innerHTML = '<div class="tpl-empty-folder" style="margin-top:.75rem">Marque pelo menos 2 avaliações.</div>'; return }
+  const missing = ids.filter(id => !(id in st.meas))
+  if (missing.length) {
+    body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
+    const { data, error } = await sb.from('assessment_measurements').select('assessment_id, grp, key, label, value, unit')
+      .in('assessment_id', missing).eq('personal_id', me.id)
+    if (_paCmp !== st) return
+    if (error) { body.innerHTML = '<div class="tpl-empty-folder">Não foi possível carregar as medidas: ' + escHtml(_paErrMsg(error)) + '</div>'; return }
+    for (const id of missing) st.meas[id] = []
+    for (const m of data || []) if (st.meas[m.assessment_id]) st.meas[m.assessment_id].push(m)
+    if ([...st.selected].some(id => !(id in st.meas))) return _paCmpRender()
+  }
+  const cur = [...st.selected]
+  const { cols, rows } = paCompare(_paList.filter(a => cur.includes(a.id)), st.meas)
+  if (!rows.length) { body.innerHTML = '<div class="tpl-empty-folder" style="margin-top:.75rem">As avaliações marcadas não têm medidas salvas.</div>'; return }
+  const arrow = t => paTrendLabel(t)
+  let lastGrp = null
+  const trs = rows.map(r => {
+    const head = r.grp !== lastGrp ? `<tr class="pa-cmp-grp"><td colspan="${cols.length + 1}">${escHtml(PA_GROUP_TITLES[r.grp] || r.grp)}</td></tr>` : ''
+    lastGrp = r.grp
+    const tds = r.cells.map(c => {
+      if (!c) return '<td class="evo-muted">—</td>'
+      const cls = c.trend === 'melhor' ? ' class="pa-cmp-melhor"' : c.trend === 'pior' ? ' class="pa-cmp-pior"' : ''
+      const d = c.delta == null ? '' : `<span class="pa-cmp-d"><span${cls}>${c.delta > 0 ? '+' : ''}${escHtml(paFmt(c.delta))}${arrow(c.trend) ? ' ' + arrow(c.trend) : ''}</span> · antes ${escHtml(paFmt(c.prev))}</span>`
+      return `<td><strong>${escHtml(paFmt(c.value))}</strong>${d}</td>`
+    }).join('')
+    const unit = paUnitLabel(r.grp, r.key, r.unit)
+    return `${head}<tr><td>${escHtml(r.label)}${unit ? ` <span class="evo-muted">${escHtml(unit)}</span>` : ''}</td>${tds}</tr>`
+  }).join('')
+  body.innerHTML = `<div class="pa-cmp-wrap"><table class="pa-cmp">
+    <thead><tr><th>Medida</th>${cols.map(a => `<th>${escHtml(fmtDate(a.assessed_at))}<span class="pa-cmp-d">${escHtml(a.title)}</span></th>`).join('')}</tr></thead>
+    <tbody>${trs}</tbody></table></div>`
+}
+
+// Modal: mostra os campos da avaliação física (sexo, idade, objetivo, avaliador) e o arquivo
+// conforme o tipo escolhido. Na edição o tipo não muda.
+function _paKindChanged() {
+  const kind = document.getElementById('pa-kind').value
+  const editing = !!_paCtx?.editId
+  const editKind = editing ? (_paList.find(x => x.id === _paCtx.editId)?.kind || 'fisica') : null
+  const fisica = editing ? editKind === 'fisica' : kind !== 'exame_sangue'
+  document.getElementById('pa-fisica-group').style.display = fisica ? '' : 'none'
+  document.getElementById('pa-file-group').style.display = editing || kind === 'manual' ? 'none' : ''
+  if (!editing) {
+    document.getElementById('pa-btn').textContent = kind === 'manual' ? 'Criar e preencher' : 'Enviar'
+    document.getElementById('pa-modal-title').textContent = kind === 'manual' ? 'Nova avaliação manual' : 'Enviar PDF'
+  }
+}
+
+// Idade do perfil do aluno (student_profiles.age), para pré-preencher; null se não houver.
+async function _paProfileAge(studentId) {
+  const { data, error } = await sb.from('student_profiles').select('age').eq('student_id', studentId).maybeSingle()
+  if (error || data?.age == null) return null
+  const n = Number(data.age)
+  return Number.isInteger(n) && n >= 1 && n <= 120 ? n : null
+}
+
+function openPaModal(editId = null, mode = null) {
   const box = document.getElementById('sheet-assessments')
   const studentId = box?.dataset.studentId
   if (!_isUuid(studentId) || (editId && !_isUuid(editId))) return
@@ -13255,16 +13442,47 @@ function openPaModal(editId = null) {
   if (editId && !a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
   _paCtx = { studentId, editId: a ? a.id : null }
   document.getElementById('pa-modal-title').textContent = !a ? 'Enviar PDF'
-    : a.kind === 'exame_sangue' ? 'Editar exame de sangue' : 'Editar avaliação física'
-  document.getElementById('pa-kind').value = 'fisica'
+    : a.kind === 'exame_sangue' ? 'Editar exame de sangue'
+    : paItemFlags(a).manual ? 'Editar avaliação manual' : 'Editar avaliação física'
+  document.getElementById('pa-kind').value = mode === 'manual' ? 'manual' : 'fisica'
   document.getElementById('pa-kind-group').style.display = a ? 'none' : ''
   document.getElementById('pa-title').value = a ? a.title : ''
   document.getElementById('pa-date').value  = a ? a.assessed_at : today()
   document.getElementById('pa-file').value  = ''
-  document.getElementById('pa-file-group').style.display = a ? 'none' : ''
+  // Sexo: o da própria avaliação ou, numa nova, o da avaliação anterior do aluno.
+  // Idade: a da avaliação ou, numa nova, a do perfil do aluno (editável).
+  document.getElementById('pa-sex').value       = a ? (a.sex || '') : paPrefillSex(_paList)
+  document.getElementById('pa-age').value       = a?.age_at_assessment ?? ''
+  document.getElementById('pa-objetivo').value  = a?.objetivo || ''
+  document.getElementById('pa-avaliador').value = a?.avaliador || ''
   const btn = document.getElementById('pa-btn')
   btn.textContent = a ? 'Salvar' : 'Enviar'; btn.disabled = false
+  _paKindChanged()
   document.getElementById('pa-modal').style.display = 'flex'
+  if (!a) {
+    const ctx = _paCtx
+    _paProfileAge(studentId).then(age => {
+      const el = document.getElementById('pa-age')
+      if (age != null && _paCtx === ctx && el && el.value === '') el.value = String(age)
+    }).catch(() => {})
+  }
+}
+
+// Campos da avaliação física no modal: { ok, extras, error }. Vazio = nulo.
+function _paReadExtras() {
+  const sex = document.getElementById('pa-sex').value
+  const ageTxt = document.getElementById('pa-age').value.trim()
+  const objetivo = document.getElementById('pa-objetivo').value.trim()
+  const avaliador = document.getElementById('pa-avaliador').value.trim()
+  let age = null
+  if (ageTxt !== '') {
+    age = Number(ageTxt)
+    if (!Number.isInteger(age) || age < 1 || age > 120) return { ok: false, error: 'Idade inválida: use um número inteiro de 1 a 120.' }
+  }
+  if (objetivo.length > 300) return { ok: false, error: 'O objetivo passa de 300 caracteres.' }
+  if (avaliador.length > 120) return { ok: false, error: 'O nome do avaliador passa de 120 caracteres.' }
+  return { ok: true, extras: { sex: sex === 'M' || sex === 'F' ? sex : null, age_at_assessment: age,
+    objetivo: objetivo || null, avaliador: avaliador || null } }
 }
 
 function closePaModal() {
@@ -13283,30 +13501,52 @@ async function savePhysicalAssessment(e) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Informe a data da avaliação.', 'error'); return }
   if (date > today()) { toast('A data da avaliação não pode ser no futuro.', 'error'); return }
 
+  const editA = editId ? _paList.find(x => x.id === editId) : null
+  const mode = editId ? (editA?.kind === 'exame_sangue' ? 'exame_sangue' : 'fisica')
+    : ['manual', 'exame_sangue'].includes(document.getElementById('pa-kind').value) ? document.getElementById('pa-kind').value : 'fisica'
+  let extras = {}
+  if (mode !== 'exame_sangue') {
+    const ex = _paReadExtras()
+    if (!ex.ok) { toast(ex.error, 'error'); return }
+    extras = ex.extras
+  }
+
   const btn = document.getElementById('pa-btn')
   const label = btn.textContent
   _paBusy = true; btn.disabled = true
+  let openAfter = null
 
   try {
     if (editId) {
       const { data, error } = await sb.from('physical_assessments')
-        .update({ title, assessed_at: date })
+        .update({ title, assessed_at: date, ...extras })
         .eq('id', editId).eq('personal_id', me.id).select('id')
       if (error) { toast('Erro ao salvar a avaliação: ' + _paErrMsg(error), 'error'); return }
       if (!data?.length) { toast('Avaliação não encontrada ou sem vínculo ativo com o aluno.', 'error'); return }
       toast('Avaliação atualizada.', 'success')
+    } else if (mode === 'manual') {
+      // Sem PDF: file_path nulo, origem 'manual', nasce rascunho (published_at nulo explícito).
+      const { data, error } = await sb.from('physical_assessments')
+        .insert({ student_id: studentId, personal_id: me.id, assessed_at: date, title, file_path: null,
+                  kind: 'fisica', entry_source: 'manual', published_at: null, ...extras })
+        .select('id').single()
+      if (error || !_isUuid(data?.id)) { toast('Erro ao criar a avaliação: ' + _paErrMsg(error), 'error'); return }
+      toast('Avaliação criada como rascunho. Preencha as medidas e depois use "Publicar".', 'success')
+      openAfter = data.id
     } else {
       const file = document.getElementById('pa-file').files?.[0]
       const fileErr = await _paCheckFile(file)
       if (fileErr) { toast(fileErr, 'error'); return }
-      const kind = document.getElementById('pa-kind').value === 'exame_sangue' ? 'exame_sangue' : 'fisica'
+      const kind = mode === 'exame_sangue' ? 'exame_sangue' : 'fisica'
       btn.textContent = 'Enviando…'
       const path = `${me.id}/${studentId}/${crypto.randomUUID()}.pdf`
       const { error: upErr } = await sb.storage.from(PA_BUCKET)
         .upload(path, file, { contentType: 'application/pdf', upsert: false, cacheControl: '0' })
       if (upErr) { toast('Erro ao enviar o PDF: ' + _paErrMsg(upErr), 'error'); return }
+      // PDF novo também nasce rascunho: o aluno só vê depois de "Publicar".
       const { error: insErr } = await sb.from('physical_assessments')
-        .insert({ student_id: studentId, personal_id: me.id, assessed_at: date, title, file_path: path, kind })
+        .insert({ student_id: studentId, personal_id: me.id, assessed_at: date, title, file_path: path, kind,
+                  entry_source: 'pdf', published_at: null, ...extras })
         .select('id').single()
       if (insErr) {
         // Sem a linha o PDF ficaria órfão no bucket: desfaz o envio.
@@ -13314,14 +13554,17 @@ async function savePhysicalAssessment(e) {
         toast('Erro ao salvar a avaliação: ' + _paErrMsg(insErr), 'error')
         return
       }
-      toast(kind === 'exame_sangue' ? 'Exame enviado. Use "Ler PDF" para revisar os valores.' : 'Avaliação enviada.', 'success')
+      toast(kind === 'exame_sangue'
+        ? 'Exame enviado como rascunho. Use "Ler PDF" para revisar e "Publicar" para o aluno ver.'
+        : 'Avaliação enviada como rascunho. Use "Publicar" para o aluno ver.', 'success')
     }
     closePaModal()
-    renderSheetAssessments(studentId)
   } finally {
     _paBusy = false
     btn.disabled = false; btn.textContent = label
   }
+  await renderSheetAssessments(studentId)
+  if (openAfter && _paList.some(x => x.id === openAfter)) openAssessmentData(openAfter)
 }
 
 // Abre a aba antes do await (senão o bloqueador de pop-up barra) e só depois aponta
@@ -13330,6 +13573,7 @@ async function openPhysicalAssessment(id) {
   if (!_isUuid(id)) return
   const a = _paList.find(x => x.id === id)
   if (!a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
+  if (!paItemFlags(a).hasFile) { toast('Esta avaliação foi registrada à mão e não tem PDF.', 'info'); return }
   const win = window.open('about:blank', '_blank')
   if (!win) { toast('Permita pop-ups deste site para abrir o PDF.', 'error'); return }
   try { win.opener = null } catch {}
@@ -13348,15 +13592,19 @@ async function deletePhysicalAssessment(id) {
   if (!_isUuid(id) || _paBusy) return
   const a = _paList.find(x => x.id === id)
   if (!a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
-  if (!confirm(`Apagar ${a.kind === 'exame_sangue' ? 'o exame' : 'a avaliação'} "${a.title}" de ${fmtDate(a.assessed_at)}? O PDF será apagado e isso não pode ser desfeito.`)) return
+  const hasFile = paItemFlags(a).hasFile
+  if (!confirm(`Apagar ${a.kind === 'exame_sangue' ? 'o exame' : 'a avaliação'} "${a.title}" de ${fmtDate(a.assessed_at)}? ${hasFile ? 'O PDF e os dados serão apagados' : 'Os dados serão apagados'} e isso não pode ser desfeito.`)) return
 
   _paBusy = true
   try {
-    const { error: rmErr } = await sb.storage.from(PA_BUCKET).remove([a.file_path])
-    if (rmErr) { toast('Erro ao apagar o PDF: ' + _paErrMsg(rmErr), 'error'); return }
+    // Avaliação manual não tem arquivo no bucket.
+    if (hasFile) {
+      const { error: rmErr } = await sb.storage.from(PA_BUCKET).remove([a.file_path])
+      if (rmErr) { toast('Erro ao apagar o PDF: ' + _paErrMsg(rmErr), 'error'); return }
+    }
     const { data, error } = await sb.from('physical_assessments').delete()
       .eq('id', a.id).eq('personal_id', me.id).select('id')
-    if (error) { toast('O PDF foi apagado, mas o registro não: ' + _paErrMsg(error), 'error'); return }
+    if (error) { toast((hasFile ? 'O PDF foi apagado, mas o registro não: ' : 'Erro ao apagar a avaliação: ') + _paErrMsg(error), 'error'); return }
     if (!data?.length) { toast('Avaliação não encontrada ou sem vínculo ativo com o aluno.', 'error'); return }
     toast('Avaliação apagada.', 'success')
   } finally {
@@ -13371,9 +13619,10 @@ async function deletePhysicalAssessment(id) {
 // y crescendo para cima. Nenhuma página é desenhada como imagem: as fotos nunca são
 // decodificadas. Tudo o que sai daqui vai para a tela de revisão; nada grava sozinho.
 
-const PA_GROUPS = ['antropometria', 'perimetria', 'adipometria', 'resultados', 'bioimpedancia', 'testes']
+const PA_GROUPS = ['antropometria', 'perimetria', 'adipometria', 'resultados', 'bioimpedancia', 'testes',
+                   'indices', 'rikli_jones']
 const PA_UNITS  = ['cm', 'mm', 'kg', '%', 'kcal', 'anos', 'l', 'ml/kg/min', 'kgf', 'm', 'km', 'reps', 's',
-                   'bpm', 'mmHg', 'ohm', 'graus', 'kg/m2', 'g/ml', 'nivel', 'un']
+                   'bpm', 'mmHg', 'ohm', 'graus', 'kg/m2', 'g/ml', 'nivel', 'un', 'índice', 'passos']
 
 // Catálogo: [grupo, chave, rótulo, unidade, faixa mínima, faixa máxima, apelidos no PDF].
 // As faixas só geram aviso na revisão; o banco recusa apenas negativo e unidade fora da lista.
@@ -13430,6 +13679,24 @@ const PA_CATALOG = [
   ['testes', 'abdominal',       'Abdominal',          'reps',      0, 200],
   ['testes', 'cooper',          'Teste de Cooper',    'km',        0.2, 5],
   ['testes', 'vo2max',          'VO2máx',             'ml/kg/min', 10, 90],
+  // Fase 1: índices calculados pelo app (só leitura na revisão; ver @@pa-calc-pure).
+  ['indices', 'imc',           'IMC',                            'kg/m2',  10, 70],
+  ['indices', 'rcq',           'Relação cintura-quadril (RCQ)',  'índice', 0.5, 1.5],
+  ['indices', 'rce',           'Relação cintura-estatura (RCE)', 'índice', 0.3, 1],
+  ['indices', 'conicidade',    'Índice de conicidade',           'índice', 1, 1.8],
+  ['indices', 'densidade_jp7', 'Densidade (J&P 7 dobras)',       'g/ml',   0.95, 1.12],
+  ['indices', 'gordura_jp7',   'Gordura (J&P 7 dobras, Siri)',   '%',      2, 70],
+  ['indices', 'massa_gorda',   'Massa gorda (J&P 7)',            'kg',     1, 300],
+  ['indices', 'massa_livre',   'Massa livre de gordura (J&P 7)', 'kg',     1, 300],
+  // Rikli & Jones (Senior Fitness Test): 6 testes + caminhada de 6 min (opcional).
+  // Flexibilidade em cm pode ser negativa (não alcançou): mais perto de zero é melhor.
+  ['rikli_jones', 'levantar_cadeira',  'Levantar da cadeira (30 s)',   'reps',   0, 60],
+  ['rikli_jones', 'flexao_antebraco',  'Flexão de antebraço (30 s)',   'reps',   0, 60],
+  ['rikli_jones', 'marcha_2min',       'Marcha estacionária (2 min)',  'passos', 0, 250],
+  ['rikli_jones', 'sentar_alcancar',   'Sentar e alcançar',            'cm',     -50, 50],
+  ['rikli_jones', 'alcancar_costas',   'Alcançar atrás das costas',    'cm',     -50, 50],
+  ['rikli_jones', 'levantar_caminhar', 'Levantar e caminhar (2,44 m)', 's',      2, 60],
+  ['rikli_jones', 'caminhada_6min',    'Caminhada de 6 min (opcional)', 'm',     50, 1000],
 ].map(([grp, key, label, unit, min, max, aliases]) => ({ grp, key, label, unit, min, max, aliases: aliases || [] }))
 
 const PA_PERIM_ORDER = PA_CATALOG.filter(c => c.grp === 'perimetria').map(c => c.key)   // ordem fixa do INFIT
@@ -13441,6 +13708,22 @@ function paNum(s) {
   const t = String(s ?? '').trim()
   if (!/^\d{1,6}([.,]\d{1,4})?$/.test(t)) return null
   return Number(t.replace(',', '.'))
+}
+
+// Só os 2 testes de flexibilidade do Rikli & Jones aceitam negativo (o banco confere o mesmo).
+function paAllowsNegative(grp, key) {
+  return grp === 'rikli_jones' && (key === 'sentar_alcancar' || key === 'alcancar_costas')
+}
+
+// Como paNum, mas aceita "-" na frente quando a medida pode ser negativa.
+function paNumFor(grp, key, s) {
+  const t = String(s ?? '').trim().replace(/^[−–]/, '-')
+  if (t.startsWith('-')) {
+    if (!paAllowsNegative(grp, key)) return null
+    const v = paNum(t.slice(1))
+    return v == null ? null : (v === 0 ? 0 : -v)
+  }
+  return paNum(t)
 }
 
 // Texto para comparar rótulos: minúsculo, sem acento, "²" vira "2", espaços simples.
@@ -13697,7 +13980,8 @@ function paMeasure(grp, key, label, value, unit, unknown = false) {
 // Aviso de faixa para a revisão (null = ok).
 function paRangeWarn(m) {
   if (m.value == null || !Number.isFinite(m.value)) return 'sem valor'
-  if (m.value < 0) return 'negativo'
+  if (m.value < 0 && !paAllowsNegative(m.grp, m.key)) return 'negativo'
+  if (m.value <= -100) return 'fora da faixa'
   const cat = paCatalogItem(m.grp, m.key)
   if (!cat) return null
   if (m.value < cat.min || m.value > cat.max) return `fora da faixa (${cat.min}–${cat.max} ${cat.unit})`
@@ -13748,8 +14032,9 @@ function paBuildSavePayload(rows) {
   const out = [], seen = new Set()
   for (const [i, r] of rows.entries()) {
     if (r.value === '' || r.value == null) continue        // vazio = não salva a medida
-    const value = typeof r.value === 'number' ? r.value : paNum(r.value)
-    if (value == null || value < 0 || value >= 100000) return { ok: false, error: `Valor inválido em "${r.label}".` }
+    const value = typeof r.value === 'number' ? r.value : paNumFor(r.grp, r.key, r.value)
+    if (value == null || value >= 100000 || (value < 0 && !(paAllowsNegative(r.grp, r.key) && value > -100)))
+      return { ok: false, error: `Valor inválido em "${r.label}".` }
     if (!PA_GROUPS.includes(r.grp) || !PA_UNITS.includes(r.unit)) return { ok: false, error: `Unidade ou grupo inválido em "${r.label}".` }
     if (!/^[a-z][a-z0-9_]{0,39}$/.test(r.key)) return { ok: false, error: `Chave inválida em "${r.label}".` }
     const label = String(r.label || '').trim().slice(0, 60)
@@ -13757,12 +14042,218 @@ function paBuildSavePayload(rows) {
     const id = r.grp + '/' + r.key
     if (seen.has(id)) return { ok: false, error: `"${label}" aparece duas vezes.` }
     seen.add(id)
-    out.push({ grp: r.grp, key: r.key, label, value: Math.round(value * 10000) / 10000, unit: r.unit, position: Math.min(i, 199) })
+    const row = { grp: r.grp, key: r.key, label, value: Math.round(value * 10000) / 10000, unit: r.unit, position: Math.min(i, 199) }
+    // Referência digitada pelo personal (Rikli & Jones): faixa normal da tabela que ele usa.
+    if (r.grp === 'rikli_jones') {
+      const has = v => v != null && String(v).trim() !== ''
+      const lo = has(r.refLow) ? paNumFor(r.grp, r.key, r.refLow) : null
+      const hi = has(r.refHigh) ? paNumFor(r.grp, r.key, r.refHigh) : null
+      if ((has(r.refLow) && lo == null) || (has(r.refHigh) && hi == null))
+        return { ok: false, error: `Referência inválida em "${label}".` }
+      if (lo != null && hi != null && lo > hi) return { ok: false, error: `Referência de "${label}": o mínimo passa do máximo.` }
+      if (lo != null) row.ref_low = lo
+      if (hi != null) row.ref_high = hi
+    }
+    out.push(row)
   }
   if (out.length > 120) return { ok: false, error: 'Mais de 120 medidas.' }
   return { ok: true, rows: out }
 }
 // @@pa-parse-pure:end
+
+// @@pa-calc-pure:begin
+// Fase 1 da avaliação física: estado de publicação, índices calculados, faixas de risco,
+// situação no Rikli & Jones e comparativo entre avaliações. Puro (sem DOM nem banco),
+// testado em Node com dados fictícios. Usa PA_CATALOG, PA_GROUPS e paCatalogItem.
+
+// Rascunho = published_at nulo (o aluno não vê). Manual = sem PDF (file_path nulo).
+function paItemFlags(a) {
+  const manual = a?.entry_source === 'manual'
+  return { draft: a?.published_at == null, manual, hasFile: !manual && !!a?.file_path }
+}
+
+// Sexo da avaliação anterior do mesmo aluno (a mais recente com sexo), para pré-preencher.
+function paPrefillSex(list, excludeId = null) {
+  const prev = (list || [])
+    .filter(a => a && a.id !== excludeId && a.kind === 'fisica' && (a.sex === 'M' || a.sex === 'F'))
+    .sort((x, y) => String(y.assessed_at).localeCompare(String(x.assessed_at))
+      || String(y.created_at || '').localeCompare(String(x.created_at || '')))
+  return prev.length ? prev[0].sex : ''
+}
+
+const PA_JP7_KEYS = ['peitoral', 'axilar_media', 'tricipital', 'subescapular', 'abdominal', 'suprailiaca', 'coxa']
+
+// Jackson & Pollock 7 dobras (soma em mm, idade em anos) + Siri. null se faltar algo.
+function paJp7(sum, age, sex) {
+  if (!(sum > 0) || !(age > 0) || (sex !== 'M' && sex !== 'F')) return null
+  const d = sex === 'M'
+    ? 1.112 - 0.00043499 * sum + 0.00000055 * sum * sum - 0.00028826 * age
+    : 1.097 - 0.00046971 * sum + 0.00000056 * sum * sum - 0.00012828 * age
+  if (!(d > 0)) return null
+  return { densidade: d, gordura: 495 / d - 450 }
+}
+
+const _paR = (v, n) => Math.round(v * 10 ** n) / 10 ** n
+
+// vals: { 'grp/key': número }. ctx: { sex: 'M'|'F'|'', age: número|null }.
+// Devolve { values: { chave: número }, faltam: [texto] } para o grupo 'indices'.
+function paCalcIndices(vals, ctx = {}) {
+  const g = k => { const v = vals[k]; return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null }
+  const peso = g('antropometria/massa_corporal') ?? g('bioimpedancia/massa_corporal')
+  let est = g('antropometria/estatura')
+  if (est != null && est > 3) est = est / 100          // digitada em cm
+  const cint = g('perimetria/cintura'), quad = g('perimetria/quadril')
+  const age = (ctx.age > 0 ? ctx.age : null) ?? g('antropometria/idade')
+  const sex = ctx.sex === 'M' || ctx.sex === 'F' ? ctx.sex : null
+  const values = {}, faltam = []
+  if (peso && est) values.imc = _paR(peso / (est * est), 2)
+  else faltam.push('IMC: massa corporal e estatura')
+  if (cint && quad) values.rcq = _paR(cint / quad, 3)
+  else faltam.push('RCQ: cintura e quadril')
+  if (cint && est) values.rce = _paR(cint / (est * 100), 3)
+  else faltam.push('RCE: cintura e estatura')
+  if (cint && peso && est) values.conicidade = _paR((cint / 100) / (0.109 * Math.sqrt(peso / est)), 3)
+  else faltam.push('conicidade: cintura, massa corporal e estatura')
+  const dobras = PA_JP7_KEYS.map(k => g('adipometria/' + k))
+  const miss = []
+  if (dobras.some(v => v == null)) miss.push('as 7 dobras')
+  if (!sex) miss.push('sexo')
+  if (!age) miss.push('idade')
+  if (!miss.length) {
+    const jp = paJp7(dobras.reduce((s, v) => s + v, 0), age, sex)
+    if (jp) {
+      values.densidade_jp7 = _paR(jp.densidade, 4)
+      values.gordura_jp7 = _paR(jp.gordura, 2)
+      if (peso && jp.gordura > 0 && jp.gordura < 100) {
+        values.massa_gorda = _paR(peso * jp.gordura / 100, 2)
+        values.massa_livre = _paR(peso - values.massa_gorda, 2)
+      }
+    }
+  } else faltam.push('gordura J&P 7: ' + miss.join(', '))
+  return { values, faltam }
+}
+
+// Faixas de risco (só informativas). nivel: 'ok' | 'atencao' | 'alto' | null (sem dado).
+function paRisk(key, v, sex) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null
+  const f = n => n.toFixed(2).replace('.', ',')   // limites sempre com 2 casas (0,90 / 0,85 / 0,50)
+  if (key === 'imc') {
+    if (v < 18.5) return { nivel: 'atencao', texto: 'abaixo do peso (OMS: < 18,5)' }
+    if (v < 25)   return { nivel: 'ok',      texto: 'peso normal (OMS: 18,5–24,9)' }
+    if (v < 30)   return { nivel: 'atencao', texto: 'sobrepeso (OMS: 25–29,9)' }
+    if (v < 35)   return { nivel: 'alto',    texto: 'obesidade grau I (OMS: 30–34,9)' }
+    if (v < 40)   return { nivel: 'alto',    texto: 'obesidade grau II (OMS: 35–39,9)' }
+    return { nivel: 'alto', texto: 'obesidade grau III (OMS: ≥ 40)' }
+  }
+  if (key === 'rcq') {
+    const lim = sex === 'M' ? 0.9 : sex === 'F' ? 0.85 : null
+    if (lim == null) return { nivel: null, texto: 'informe o sexo para classificar' }
+    return v >= lim ? { nivel: 'alto', texto: `risco aumentado (≥ ${f(lim)})` } : { nivel: 'ok', texto: `adequado (< ${f(lim)})` }
+  }
+  if (key === 'rce') return v >= 0.5 ? { nivel: 'alto', texto: `risco aumentado (≥ ${f(0.5)})` } : { nivel: 'ok', texto: `adequado (< ${f(0.5)})` }
+  if (key === 'conicidade') return v > 1.25 ? { nivel: 'alto', texto: 'acima de 1,25' } : { nivel: 'ok', texto: 'até 1,25' }
+  if (key === 'gordura_pct' || key === 'gordura_jp7') {
+    if (v < 13)  return { nivel: 'atencao', texto: 'abaixo da faixa (13–24%)' }
+    if (v <= 24) return { nivel: 'ok',      texto: 'dentro da faixa (13–24%)' }
+    return { nivel: 'alto', texto: 'acima da faixa (13–24%)' }
+  }
+  if (key === 'gordura_visceral') {
+    if (v < 10) return { nivel: 'ok',      texto: 'normal (1–9)' }
+    if (v < 15) return { nivel: 'atencao', texto: 'alto (10–14)' }
+    return { nivel: 'alto', texto: 'muito alto (≥ 15)' }
+  }
+  return null
+}
+
+// Rikli & Jones: situação a partir da referência digitada pelo personal (faixa normal da
+// tabela que ele usa). Em "levantar e caminhar" (tempo) menor é melhor.
+function paRikliSituacao(key, v, lo, hi) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null
+  const hasLo = typeof lo === 'number' && Number.isFinite(lo), hasHi = typeof hi === 'number' && Number.isFinite(hi)
+  if (!hasLo && !hasHi) return null
+  const below = hasLo && v < lo, above = hasHi && v > hi
+  if (!below && !above) return { nivel: 'ok', texto: 'dentro da referência' }
+  const lowerBetter = key === 'levantar_caminhar'
+  const good = lowerBetter ? below : above
+  return good ? { nivel: 'ok', texto: (below ? 'abaixo' : 'acima') + ' da referência (melhor que o esperado)' }
+              : { nivel: 'alto', texto: (below ? 'abaixo' : 'acima') + ' da referência' }
+}
+
+// Direção de melhora no comparativo: 1 = subir é melhor, -1 = descer é melhor, 0 = neutra.
+const PA_DIR_UP_KEYS   = new Set(['massa_livre_gordura', 'massa_livre_gordura_pct', 'massa_magra', 'massa_livre',
+  'massa_muscular', 'massa_muscular_pct', 'sentar_alcancar', 'alcancar_costas', 'caminhada_6min'])
+const PA_DIR_DOWN_KEYS = new Set(['gordura_pct', 'gordura_jp7', 'massa_gorda', 'gordura_visceral',
+  'imc', 'rcq', 'rce', 'conicidade', 'somatorio_dobras'])
+function paDirection(grp, key, unit) {
+  if (unit === 'reps' || unit === 'passos') return 1
+  if (unit === 's') return -1
+  if (grp === 'adipometria') return -1          // dobras cutâneas: descer é melhor
+  if (grp === 'perimetria') return key === 'cintura' || key === 'abdomen' ? -1 : 0
+  if (PA_DIR_UP_KEYS.has(key)) return 1
+  if (PA_DIR_DOWN_KEYS.has(key)) return -1
+  return 0
+}
+
+// Comparativo. assessments: [{ id, title, assessed_at, created_at }]; meas: { [id]: [{ grp, key, label, value, unit }] }.
+// Colunas em ordem de data (mais antiga primeiro). Cada célula: { value, prev, delta, trend }
+// com trend 'melhor' | 'pior' | 'igual' | 'neutra' | null (sem anterior).
+function paCompare(assessments, meas) {
+  const cols = [...(assessments || [])].sort((x, y) => String(x.assessed_at).localeCompare(String(y.assessed_at))
+    || String(x.created_at || '').localeCompare(String(y.created_at || '')))
+  const byId = new Map()
+  for (const a of cols) {
+    for (const m of (meas?.[a.id] || [])) {
+      const v = typeof m.value === 'number' ? m.value : Number(m.value)
+      if (m.value == null || !Number.isFinite(v)) continue
+      const id = m.grp + '/' + m.key
+      if (!byId.has(id)) {
+        const ci = PA_CATALOG.findIndex(c => c.grp === m.grp && c.key === m.key)
+        byId.set(id, { grp: m.grp, key: m.key, label: ci >= 0 ? PA_CATALOG[ci].label : m.label, unit: m.unit,
+          order: ci >= 0 ? ci : 100000 + byId.size, vals: {} })
+      }
+      byId.get(id).vals[a.id] = v
+    }
+  }
+  const rows = [...byId.values()]
+    .sort((x, y) => (PA_GROUPS.indexOf(x.grp) - PA_GROUPS.indexOf(y.grp)) || (x.order - y.order))
+    .map(r => {
+      const dir = paDirection(r.grp, r.key, r.unit)
+      let prev = null
+      const cells = cols.map(a => {
+        const value = a.id in r.vals ? r.vals[a.id] : null
+        if (value == null) return null
+        let cell = { value, prev: null, delta: null, trend: null }
+        if (prev != null) {
+          const delta = _paR(value - prev, 4)
+          const trend = delta === 0 ? 'igual' : !dir ? 'neutra' : (delta * dir > 0 ? 'melhor' : 'pior')
+          cell = { value, prev, delta, trend }
+        }
+        prev = value
+        return cell
+      })
+      return { grp: r.grp, key: r.key, label: r.label, unit: r.unit, dir, cells }
+    })
+  return { cols, rows }
+}
+
+// Texto da tendência no comparativo (sem seta: "descer" pode ser melhora).
+function paTrendLabel(t) {
+  return t === 'melhor' ? '✓ melhor' : t === 'pior' ? '✗ pior' : t === 'igual' ? '= igual' : ''
+}
+
+// Unidade para mostrar: RCQ, RCE e conicidade são adimensionais (sem unidade).
+const PA_NO_UNIT_KEYS = new Set(['rcq', 'rce', 'conicidade'])
+function paUnitLabel(grp, key, unit) {
+  if (grp === 'indices' && PA_NO_UNIT_KEYS.has(key)) return ''
+  return unit && !['qual', 'un'].includes(unit) ? unit : ''
+}
+
+// Número para a tela, com vírgula (até 3 casas, sem zeros sobrando).
+function paFmt(v, casas = 3) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return ''
+  return String(_paR(v, casas)).replace('.', ',')
+}
+// @@pa-calc-pure:end
 
 // @@wi-parse-pure:begin
 // Importar treino de texto/PDF, por regras e sem IA. Entrada: texto (colado ou tirado da
@@ -15251,7 +15742,8 @@ const PDFJS_WORKER_SRI = 'sha384-ToeVvShCxKc6CEvhHeMt0Q8A06pSPDbAlngO9nokrDmh914
 const PA_PARSE_MAX_PAGES  = 20
 const PA_REPORT_MAX_BYTES = 60000   // o banco aceita até 64 KB no jsonb do relatório
 const PA_GROUP_TITLES = { antropometria: 'Identificação', perimetria: 'Perimetria', adipometria: 'Adipometria',
-  resultados: 'Resultados (dobras)', bioimpedancia: 'Bioimpedância', testes: 'Testes físicos' }
+  resultados: 'Resultados (dobras)', bioimpedancia: 'Bioimpedância', testes: 'Testes físicos',
+  indices: 'Índices calculados', rikli_jones: 'Rikli & Jones' }
 
 // Carrega o pdf.js uma vez. O módulo entra por <script type="module" integrity>; o worker é
 // baixado com fetch(integrity) e vira um blob da própria origem, para também ser conferido
@@ -15312,7 +15804,11 @@ function _paReviewRows(found) {
     if (r) {
       r.value = value
       if (m.fromReport) { r.fromReport = true; r.srcValue = value }   // lido do texto do relatório
-    } else rows.push({ grp: m.grp, key: m.key, label: m.label, unit: m.unit, value, custom: true })
+      if (m.grp === 'rikli_jones') {   // referência salva antes (digitada pelo personal)
+        if (m.ref_low != null) r.refLow = String(m.ref_low).replace('.', ',')
+        if (m.ref_high != null) r.refHigh = String(m.ref_high).replace('.', ',')
+      }
+    } else if (m.grp !== 'indices') rows.push({ grp: m.grp, key: m.key, label: m.label, unit: m.unit, value, custom: true })
   }
   return rows
 }
@@ -15326,6 +15822,7 @@ async function readAssessmentPdf(id) {
   if (!_isUuid(id) || _paBusy) return
   const a = _paList.find(x => x.id === id)
   if (!a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
+  if (!paItemFlags(a).hasFile) { toast('Esta avaliação foi registrada à mão e não tem PDF: use "Dados".', 'info'); return }
   _paBusy = true
   toast('Lendo o PDF…', 'info')
   try {
@@ -15382,12 +15879,13 @@ async function openAssessmentData(id) {
       return
     }
     const [mRes, rRes] = await Promise.all([
-      sb.from('assessment_measurements').select('grp, key, label, value, unit, position')
+      sb.from('assessment_measurements').select('grp, key, label, value, unit, position, ref_low, ref_high')
         .eq('assessment_id', id).order('position'),
       sb.from('assessment_reports').select('sections').eq('assessment_id', id).maybeSingle(),
     ])
     if (mRes.error || rRes.error) { toast('Erro ao carregar os dados: ' + _paErrMsg(mRes.error || rRes.error), 'error'); return }
-    const saved = (mRes.data || []).map(m => ({ ...m, value: Number(m.value) }))
+    const num = v => v == null ? null : Number(v)
+    const saved = (mRes.data || []).map(m => ({ ...m, value: Number(m.value), ref_low: num(m.ref_low), ref_high: num(m.ref_high) }))
     _paOpenReview(a, { rows: _paReviewRows(saved), report: _paReportText(rRes.data), layout: 'salvo',
       warnings: saved.length || rRes.data ? [] : ['Nenhum dado salvo ainda: preencha à mão ou use "Ler PDF".'],
       fromPdf: false })
@@ -15397,9 +15895,12 @@ async function openAssessmentData(id) {
 }
 
 function _paOpenReview(a, st) {
-  _paReview = { assessmentId: a.id, studentId: a.student_id, hadSaved: !!a._savedCount || !!a._hasReport, ...st }
+  _paReview = { assessmentId: a.id, studentId: a.student_id, hadSaved: !!a._savedCount || !!a._hasReport,
+                sex: a.sex || '', age: a.age_at_assessment ?? null, ...st }
   document.getElementById('pa-review-title').textContent = st.fromPdf ? 'Revisar valores lidos do PDF' : 'Dados da avaliação'
-  document.getElementById('pa-review-sub').textContent = `${a.title} · ${fmtDate(a.assessed_at)}`
+  const ctx = [a.sex === 'M' ? 'masculino' : a.sex === 'F' ? 'feminino' : 'sexo não informado',
+    a.age_at_assessment != null ? `${a.age_at_assessment} anos` : 'idade não informada']
+  document.getElementById('pa-review-sub').textContent = `${a.title} · ${fmtDate(a.assessed_at)} · ${ctx.join(' · ')}`
   document.getElementById('pa-review-report').value = st.report || ''
   document.getElementById('pa-review-btn').disabled = false
   _renderPaReview()
@@ -15415,9 +15916,75 @@ function closePaReview() {
 
 function _paRowWarn(r) {
   if (String(r.value).trim() === '') return null
-  const v = paNum(String(r.value).trim())
-  if (v == null) return 'número inválido'
+  const v = paNumFor(r.grp, r.key, String(r.value).trim())
+  if (v == null) return paAllowsNegative(r.grp, r.key) ? 'número inválido' : 'número inválido (sem sinal de menos)'
   return paRangeWarn({ grp: r.grp, key: r.key, value: v })
+}
+
+// Valores digitados como números: { 'grp/key': número } (vazio ou inválido fica de fora).
+function _paReviewVals(rows) {
+  const vals = {}
+  for (const r of rows) {
+    if (r.grp === 'indices' || r.custom) continue
+    const v = paNumFor(r.grp, r.key, String(r.value).trim())
+    if (v != null) vals[r.grp + '/' + r.key] = v
+  }
+  return vals
+}
+
+// Recalcula as linhas do grupo 'indices' a partir do que está digitado. Devolve o que falta.
+function _paRecalc() {
+  const st = _paReview
+  if (!st) return []
+  const { values, faltam } = paCalcIndices(_paReviewVals(st.rows), { sex: st.sex, age: st.age })
+  for (const r of st.rows) {
+    if (r.grp !== 'indices') continue
+    r.value = values[r.key] != null ? paFmt(values[r.key], 4) : ''
+  }
+  st.faltam = faltam
+  return faltam
+}
+
+// Linha de informação: faixa de risco (índices, gordura, visceral) ou situação no Rikli & Jones.
+function _paRowInfo(r) {
+  const v = paNumFor(r.grp, r.key, String(r.value).trim())
+  if (v == null) return null
+  if (r.grp === 'rikli_jones') {
+    const lo = paNumFor(r.grp, r.key, String(r.refLow ?? '').trim()), hi = paNumFor(r.grp, r.key, String(r.refHigh ?? '').trim())
+    return paRikliSituacao(r.key, v, lo, hi)
+  }
+  return paRisk(r.key, v, _paReview?.sex)
+}
+
+function _paInfoHtml(i, info) {
+  const cls = info?.nivel === 'alto' ? ' pa-risk-alto' : info?.nivel === 'atencao' ? ' pa-risk-atencao' : ''
+  return `<span class="pa-rv-info${cls}" id="pa-rv-info-${i}">${info ? escHtml(info.texto) : ''}</span>`
+}
+
+function _paUpdateInfo(i) {
+  const r = _paReview?.rows[i], el = document.getElementById(`pa-rv-info-${i}`)
+  if (!r || !el) return
+  const info = _paRowInfo(r)
+  el.textContent = info ? info.texto : ''
+  el.classList.toggle('pa-risk-alto', info?.nivel === 'alto')
+  el.classList.toggle('pa-risk-atencao', info?.nivel === 'atencao')
+}
+
+// Atualiza na tela os índices calculados e o aviso do que falta, sem redesenhar os campos.
+function _paRefreshCalc() {
+  const st = _paReview
+  if (!st) return
+  const faltam = _paRecalc()
+  st.rows.forEach((r, i) => {
+    if (r.grp !== 'indices') return
+    const el = document.getElementById(`pa-rv-calc-${i}`)
+    if (el) el.textContent = r.value === '' ? '—' : r.value
+    _paUpdateInfo(i)
+  })
+  const f = document.getElementById('pa-rv-faltam')
+  if (f) f.textContent = faltam.length ? 'Sem dado para calcular: ' + faltam.join('; ') + '.' : ''
+  const n = document.getElementById('pa-rv-count-indices')
+  if (n) n.textContent = `· ${st.rows.filter(r => r.grp === 'indices' && r.value !== '').length}/${st.rows.filter(r => r.grp === 'indices').length}`
 }
 
 function _renderPaReview() {
@@ -15431,21 +15998,45 @@ function _renderPaReview() {
     <div style="border:1px solid var(--warning-a40);background:var(--warning-a10);border-radius:var(--radius-md);padding:.6rem .75rem;margin-bottom:1rem;font-size:.8rem">
       ${notes.map(escHtml).join('<br>')}
     </div>` : ''
+  const faltam = _paRecalc()
   const groups = PA_GROUPS.map(g => {
     const rows = st.rows.map((r, i) => ({ r, i })).filter(x => x.r.grp === g)
     const filled = rows.filter(x => String(x.r.value).trim() !== '').length
+    const calc = g === 'indices'
+    const intro = calc ? `<div style="font-size:.75rem;color:var(--text-muted);margin-bottom:.35rem">Calculados pelo app a partir das medidas acima, com o sexo e a idade da avaliação (lápis na lista). As faixas de risco são só informativas.</div>
+        <div style="font-size:.72rem;color:var(--warning);margin-bottom:.35rem" id="pa-rv-faltam">${faltam.length ? escHtml('Sem dado para calcular: ' + faltam.join('; ') + '.') : ''}</div>`
+      : g === 'rikli_jones' ? `<div style="font-size:.75rem;color:var(--text-muted);margin-bottom:.35rem">Referência: digite a faixa normal da tabela que você usa (idade e sexo do aluno). Flexibilidade aceita valor negativo (em cm).</div>` : ''
     return `
       <div class="pa-rv-group">
-        <div class="section-label" style="margin:1rem 0 .4rem">${escHtml(PA_GROUP_TITLES[g])} <span style="font-weight:400;color:var(--text-muted)">· ${filled}/${rows.length}</span></div>
-        ${rows.map(({ r, i }) => _renderPaReviewRow(r, i)).join('')}
-        <button type="button" class="btn btn-outline btn-sm" style="margin-top:.35rem" onclick="_paAddCustomRow('${g}')">${icon('plus')} Outra medida</button>
+        <div class="section-label" style="margin:1rem 0 .4rem">${escHtml(PA_GROUP_TITLES[g])} <span style="font-weight:400;color:var(--text-muted)"${calc ? ' id="pa-rv-count-indices"' : ''}>· ${filled}/${rows.length}</span></div>
+        ${intro}
+        ${rows.map(({ r, i }) => calc ? _renderPaCalcRow(r, i) : _renderPaReviewRow(r, i)).join('')}
+        ${calc ? '' : `<button type="button" class="btn btn-outline btn-sm" style="margin-top:.35rem" onclick="_paAddCustomRow('${g}')">${icon('plus')} Outra medida</button>`}
       </div>`
   }).join('')
   document.getElementById('pa-review-body').innerHTML = warn + groups
 }
 
+function _renderPaCalcRow(r, i) {
+  return `
+    <div class="pa-rv-row" id="pa-rv-row-${i}">
+      <span class="pa-rv-label">${escHtml(r.label)}</span>
+      <span class="pa-rv-value" id="pa-rv-calc-${i}" style="font-weight:700">${r.value === '' ? '—' : escHtml(r.value)}</span>
+      <span class="pa-rv-unit">${escHtml(paUnitLabel(r.grp, r.key, r.unit))}</span>
+      ${_paInfoHtml(i, _paRowInfo(r))}
+    </div>`
+}
+
 function _renderPaReviewRow(r, i) {
   const w = _paRowWarn(r)
+  const neg = paAllowsNegative(r.grp, r.key)
+  const ref = r.grp === 'rikli_jones' && !r.custom ? `
+      <div class="pa-rv-ref">Referência
+        <input class="form-control" type="text" inputmode="${neg ? 'text' : 'decimal'}" maxlength="10" placeholder="mín." aria-label="Referência mínima de ${escHtml(r.label)}" value="${escHtml(r.refLow ?? '')}" oninput="_paReviewSet(${i},'refLow',this.value)">
+        a
+        <input class="form-control" type="text" inputmode="${neg ? 'text' : 'decimal'}" maxlength="10" placeholder="máx." aria-label="Referência máxima de ${escHtml(r.label)}" value="${escHtml(r.refHigh ?? '')}" oninput="_paReviewSet(${i},'refHigh',this.value)">
+        ${escHtml(r.unit)}
+      </div>` : ''
   const label = r.custom
     ? `<input class="form-control pa-rv-label" type="text" maxlength="60" value="${escHtml(r.label)}" placeholder="Nome da medida" oninput="_paReviewSet(${i},'label',this.value)">`
     : `<span class="pa-rv-label">${escHtml(r.label)}${r.fromReport
@@ -15457,19 +16048,24 @@ function _renderPaReviewRow(r, i) {
   return `
     <div class="pa-rv-row${w ? ' pa-rv-bad' : ''}" id="pa-rv-row-${i}">
       ${label}
-      <input class="form-control pa-rv-value" type="text" inputmode="decimal" maxlength="12" value="${escHtml(r.value)}"
+      <input class="form-control pa-rv-value" type="text" inputmode="${neg ? 'text' : 'decimal'}" maxlength="12" value="${escHtml(r.value)}"
              placeholder="não encontrado" aria-label="${escHtml(r.label || 'valor')}" oninput="_paReviewSet(${i},'value',this.value)">
       ${unit}
       <span class="pa-rv-warn" id="pa-rv-warn-${i}">${w ? escHtml(w) : ''}</span>
       ${r.custom ? `<button type="button" class="btn btn-sm btn-ghost-danger" title="Remover" onclick="_paRemoveCustomRow(${i})">${icon('x')}</button>` : ''}
+      ${ref}
+      ${r.custom ? '' : _paInfoHtml(i, _paRowInfo(r))}
     </div>`
 }
 
 function _paReviewSet(i, field, val) {
   const r = _paReview?.rows[i]
-  if (!r || !['label', 'value', 'unit'].includes(field)) return
+  if (!r || r.grp === 'indices' || !['label', 'value', 'unit', 'refLow', 'refHigh'].includes(field)) return
   if (field === 'unit' && !PA_UNITS.includes(val)) return
+  if ((field === 'refLow' || field === 'refHigh') && r.grp !== 'rikli_jones') return
   r[field] = val
+  if (!r.custom) _paUpdateInfo(i)
+  if (field === 'value') _paRefreshCalc()
   const w = _paRowWarn(r)
   document.getElementById(`pa-rv-row-${i}`)?.classList.toggle('pa-rv-bad', !!w)
   const el = document.getElementById(`pa-rv-warn-${i}`)
@@ -15480,7 +16076,7 @@ function _paReviewSet(i, field, val) {
 }
 
 function _paAddCustomRow(grp) {
-  if (!_paReview || !PA_GROUPS.includes(grp)) return
+  if (!_paReview || !PA_GROUPS.includes(grp) || grp === 'indices') return
   _paReview.rows.push({ grp, key: '', label: '', unit: 'un', value: '', custom: true })
   _renderPaReview()
 }
@@ -15494,11 +16090,14 @@ function _paRemoveCustomRow(i) {
 async function savePaReview() {
   const st = _paReview
   if (!st || _paBusy) return
+  _paRecalc()   // índices sempre a partir dos valores atuais
   // Medida "outra": chave outro_<nome>; sem nome e sem valor, é ignorada.
   const rows = st.rows.filter(r => !(r.custom && !String(r.label).trim() && String(r.value).trim() === ''))
     .map(r => r.custom ? { ...r, key: 'outro_' + paSlug(r.label) } : r)
-  const bad = rows.filter(r => String(r.value).trim() !== '' && paNum(String(r.value).trim()) == null)
-  if (bad.length) { toast(`Valor inválido em "${bad[0].label || 'medida'}". Use números, com vírgula ou ponto.`, 'error'); return }
+  const bad = rows.filter(r => String(r.value).trim() !== '' && paNumFor(r.grp, r.key, String(r.value).trim()) == null)
+  if (bad.length) {
+    toast(`Valor inválido em "${bad[0].label || 'medida'}". Use números, com vírgula ou ponto${paAllowsNegative(bad[0].grp, bad[0].key) ? '' : ' (sem sinal de menos)'}.`, 'error'); return
+  }
   const payload = paBuildSavePayload(rows.map(r => ({ ...r, value: String(r.value).trim() })))
   if (!payload.ok) { toast(payload.error, 'error'); return }
 
@@ -15545,7 +16144,8 @@ async function savePaReview() {
 // "Ler PDF" ou "Dados" de um PDF do tipo exame_sangue abrem esta revisão (a da avaliação física
 // fica igual). O catálogo inteiro está por trás; por padrão só aparecem os exames encontrados.
 // Só os MARCADOS vão para a RPC save_assessment_data, que troca tudo do PDF numa transação;
-// coleta e laboratório vão por update (o app só pode alterar title, assessed_at, collected_at e lab).
+// coleta e laboratório vão por update (UPDATE por coluna: title, assessed_at, collected_at, lab e, desde a
+// fase 1, published_at, sex, age_at_assessment, objetivo e avaliador; entry_source não).
 let _exReview = null   // { assessmentId, studentId, hadSaved, fromPdf, rows, warnings, collectedAt, lab, showAll }
 
 function _exOpenReview(a, st) {
@@ -16045,7 +16645,7 @@ function myPaDataModel(kind, measurements) {
       return {
         label: String(m.label || ''),
         value: myPaValueText(mm),
-        unit: m.unit && !['qual', 'un'].includes(m.unit) ? m.unit : '',
+        unit: exam ? (m.unit && !['qual', 'un'].includes(m.unit) ? m.unit : '') : paUnitLabel(m.grp, m.key, m.unit),
         ref: exam ? exRefLabel(mm) : '',
         state: exam ? exRangeState(mm) : null,
       }
@@ -16074,7 +16674,7 @@ async function renderMyAssessments(gen) {
   body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
 
   const { data, error } = await sb.from('physical_assessments')
-    .select('id, title, assessed_at, file_path, created_at, kind, collected_at, lab, personal_id')
+    .select('id, title, assessed_at, file_path, created_at, kind, collected_at, lab, personal_id, entry_source')
     .eq('student_id', me.id)
     .order('assessed_at', { ascending: false }).order('created_at', { ascending: false })
   if (gen !== navGen) return
@@ -16113,7 +16713,7 @@ async function renderMyAssessments(gen) {
         </div>
         <div class="tpl-item-actions">
           ${v.hasData ? `<button class="btn btn-outline btn-sm" title="Ver os dados salvos" onclick="openMyAssessmentData('${a.id}')">Dados</button>` : ''}
-          <button class="btn btn-outline btn-sm" title="Abrir PDF em nova aba" onclick="openPhysicalAssessment('${a.id}')">${icon('eye')} Abrir PDF</button>
+          ${paItemFlags(a).hasFile ? `<button class="btn btn-outline btn-sm" title="Abrir PDF em nova aba" onclick="openPhysicalAssessment('${a.id}')">${icon('eye')} Abrir PDF</button>` : ''}
         </div>
       </div>`
   }).join('')
@@ -16464,14 +17064,16 @@ function askPurgeStudentData(studentId) {
     action: async () => {
       const { data, error } = await sb.rpc('purge_student_assessments', { p_student: studentId })
       if (error) { toast('Não foi possível apagar: ' + _retErrMsg(error), 'error'); return }
+      // 1 linha por avaliação apagada; a manual (sem PDF) vem nula e conta, mas não vai ao bucket.
+      const total = Array.isArray(data) ? data.length : 0
       const paths = (data || []).filter(p => typeof p === 'string' && p)
       let pdfFail = 0
       if (paths.length) {
         const { data: rm, error: rmErr } = await sb.storage.from(PA_BUCKET).remove(paths)
         pdfFail = rmErr ? paths.length : Math.max(0, paths.length - retRemovedCount(rm))
       }
-      if (!paths.length) toast('Nenhuma avaliação deste aluno para apagar.', 'info')
-      else { const m = retPurgeSummary({ ok: paths.length, pdfFail }); toast(m.text, m.kind) }
+      if (!total) toast('Nenhuma avaliação deste aluno para apagar.', 'info')
+      else { const m = retPurgeSummary({ ok: total, pdfFail }); toast(m.text, m.kind) }
       renderSheetAssessments(studentId)
     },
   })
