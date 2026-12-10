@@ -2820,9 +2820,9 @@
     .apdf-foot span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .apdf-foot b { flex: none; font: italic 800 8.5pt/1.2 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); letter-spacing: .04em; }
     /* capa */
-    .apdf-capa-fundo { position: absolute; left: 0; top: 0; width: 210mm; height: 182mm;
+    .apdf-capa-fundo { position: absolute; left: -1mm; top: -1mm; width: calc(100% + 2mm); height: 183mm;
                        background: linear-gradient(150deg, var(--infit-azul) 0%, #155F9A 45%, var(--infit-verde) 100%); }
-    .apdf-capa-onda { position: absolute; left: 0; top: 150mm; width: 210mm; height: 34mm; display: block; }
+    .apdf-capa-onda { position: absolute; left: -1mm; top: 150mm; width: calc(100% + 2mm); height: 34mm; display: block; }
     .apdf-capa-top { position: absolute; left: 15mm; right: 15mm; top: 16mm; display: flex; justify-content: space-between; color: #fff;
                      font: 700 9pt/1.2 'INFIT Montserrat', Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; }
     .apdf-capa-aluno { position: absolute; left: 15mm; right: 15mm; top: 52mm; color: #fff; }
@@ -2924,14 +2924,19 @@
     .apdf-div-pos { left: 50%; background: var(--infit-verde); }
     .apdf-div-t { white-space: nowrap; font-variant-numeric: tabular-nums; }
     .apdf-div-d { justify-content: flex-end; font-weight: 700; }
-    .apdf-novo { margin-left: calc(50% - 6mm); border-radius: 99px; padding: 0 2mm; background: var(--infit-caixa); color: var(--apdf-cinza);
+    .apdf-novo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; white-space: nowrap;
+                 border-radius: 99px; padding: 0 2mm; background: var(--infit-caixa); box-shadow: 0 0 0 .8mm #fff; color: var(--apdf-cinza);
                  font: 700 7pt/1.6 'INFIT Montserrat', Arial, sans-serif; text-transform: uppercase; letter-spacing: .08em; }
-    .apdf-ind { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 0 0 4mm; }
-    .apdf-ind-i { background: var(--infit-caixa); border-radius: 2.5mm; padding: 2.6mm 3mm; height: 44mm; overflow: hidden; }
-    .apdf-ind-i .apdf-card-l { white-space: normal; height: 5.5mm; line-height: 1.25; }
-    .apdf-ind-v { font: 800 18pt/1.2 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); margin: .5mm 0 1mm; }
-    .apdf-ind-i .apdf-svg { width: 100%; height: auto; }
-    .apdf-ind-r { font-size: 7.5pt; line-height: 1.3; margin-top: 1mm; overflow-wrap: anywhere; }
+    .apdf-ind { margin: 0 0 4mm; }
+    .apdf-ind-i { display: grid; grid-template-columns: 62mm 1fr 40mm; column-gap: 4mm; align-items: center; height: 13mm;
+                  border-bottom: .25mm solid var(--apdf-linha); overflow: hidden; }
+    .apdf-ind-n { font: 700 9pt/1.25 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .apdf-ind-f { font-size: 7.5pt; line-height: 1.3; color: var(--apdf-cinza); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .apdf-ind-i .apdf-svg { width: 100%; height: auto; margin: 0; }
+    .apdf-ind-dir { text-align: right; min-width: 0; }
+    .apdf-ind-v { font: 800 15pt/1.1 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); white-space: nowrap; }
+    .apdf-ind-v small { font: 500 7.5pt/1 'INFIT Inter', Arial, sans-serif; color: var(--apdf-cinza); margin-left: 1.5mm; }
+    .apdf-ind-r { font: 700 8pt/1.3 'INFIT Montserrat', Arial, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* Rikli & Jones */
     .apdf-hero { display: flex; align-items: center; gap: 4mm; border-radius: 3mm; padding: 4mm 6mm; margin: 0 0 5mm; color: #fff;
                  background: linear-gradient(120deg, var(--infit-azul), var(--infit-verde)); }
@@ -2977,7 +2982,7 @@
     .apdf-metas td { padding: 1.5mm 0; border-bottom: .25mm solid var(--apdf-linha); overflow-wrap: anywhere; vertical-align: top; }
     .apdf-metas td:last-child { text-align: right; font-weight: 700; color: var(--infit-verde); padding-left: 3mm; }
     .apdf-metodos { font-size: 7.5pt; line-height: 1.4; color: var(--apdf-cinza); margin: 0 0 4mm; }
-    .apdf-ass { margin: 12mm 0 0 auto; width: 84mm; }
+    .apdf-ass { margin: 12mm 0 0; width: 84mm; }
     .apdf-ass-linha { border-top: .3mm solid var(--apdf-tinta); margin-bottom: 2mm; }
     .apdf-ass-nome { font: 700 10.5pt/1.3 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); overflow-wrap: anywhere; }
     .apdf-ass-av { font-size: 8.5pt; color: var(--apdf-cinza); overflow-wrap: anywhere; }
@@ -15348,7 +15353,7 @@ function paPdfBlockH(b) {
     case 'caixa': return 15 + b.textos.reduce((s, x) => s + L(x, G.cpl - 8) * G.linha, 0) + 4
     case 'caixas': return 15 + Math.max(...b.itens.map(i => i.textos.reduce((s, x) => s + L(x, b.itens.length > 1 ? 44 : G.cpl - 8) * G.linha + 1.5, 0))) + 4
     case 'divergente': return 13 + linhas(b.rows) + 3
-    case 'indicadores': return 56
+    case 'indicadores': return 6 + b.itens.length * 13
     case 'rjhero': return 26
     case 'rikli': return 9 + linhas(b.rows) + 3
     case 'linha6': return 12
@@ -15519,6 +15524,21 @@ function _paPdfDivergenteHtml(b) {
   }).join('')}</div>`
 }
 
+// Indicadores de saúde: faixa de referência (à esquerda) e rótulo curto do risco (à direita, sem a faixa).
+function _paPdfIndFaixa(key, sex) {
+  switch (key) {
+    case 'imc': return 'Adequado: 18,5 a 24,9 (OMS)'
+    case 'rcq': return sex === 'M' ? 'Adequado: abaixo de 0,90' : sex === 'F' ? 'Adequado: abaixo de 0,85' : 'Referência depende do sexo'
+    case 'rce': return 'Adequado: abaixo de 0,50'
+    case 'conicidade': return 'Adequado: até 1,25'
+  }
+  return ''
+}
+function _paPdfIndRotulo(r) {
+  const t = r.nivel == null ? 'sem classificação' : r.nivel === 'ok' && /^até /.test(r.texto) ? 'adequado' : r.nivel === 'alto' && /^acima de /.test(r.texto) ? 'risco aumentado'
+    : String(r.texto || '').replace(/\s*\([^)]*\)\s*$/, '')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
 const _paPdfRiscoCls = n => n === 'ok' ? 'apdf-verde' : n === 'atencao' ? 'apdf-laranja-claro' : n === 'alto' ? 'apdf-laranja' : 'apdf-neutra'
 const _paPdfFaixaTxt = s => String(s || '').replace(' (13–24%)', ' de 13 a 24%')
 
@@ -15580,10 +15600,11 @@ function _paPdfBlockHtml(b) {
       `<div class="apdf-caixa apdf-caixa-${e(i.cor)}"><div class="apdf-sub">${e(i.titulo)}</div>${i.textos.map(x => `<p>${e(x)}</p>`).join('')}</div>`).join('')}</div>`
     case 'divergente': return _paPdfDivergenteHtml(b)
     case 'indicadores': return `<div class="apdf-sub">Indicadores de saúde</div><div class="apdf-ind">${b.itens.map(x =>
-      `<div class="apdf-ind-i"><div class="apdf-card-l">${e(x.label)}</div><div class="apdf-ind-v">${e(_paPdfNum(x.cur, x.unit))}</div>`
-      + paSvgGauge({ ..._paPdfZonas(x.key, b.sexo), v: x.cur, prev: x.prev, W: 40, compacto: true, aria: x.label })
-      + `<div class="apdf-antes">${x.prev != null ? 'antes ' + e(_paPdfNum(x.prev, x.unit)) : 'primeira medida'}</div>`
-      + (x.risco ? `<div class="apdf-ind-r ${_paPdfRiscoCls(x.risco.nivel)}">${e(x.risco.texto)}</div>` : '') + `</div>`).join('')}</div>`
+      `<div class="apdf-ind-i"><div><div class="apdf-ind-n">${e(x.label)}</div><div class="apdf-ind-f">${e(_paPdfIndFaixa(x.key, b.sexo))}</div></div>`
+      + `<div>${paSvgGauge({ ..._paPdfZonas(x.key, b.sexo), v: x.cur, prev: x.prev, W: 66, compacto: true, aria: x.label })}</div>`
+      + `<div class="apdf-ind-dir"><div class="apdf-ind-v">${e(_paPdfNum(x.cur, x.unit))}`
+      + `<small>${x.prev != null ? 'antes ' + e(_paPdfNum(x.prev, x.unit)) : 'primeira medida'}</small></div>`
+      + (x.risco ? `<div class="apdf-ind-r ${_paPdfRiscoCls(x.risco.nivel)}">${e(_paPdfIndRotulo(x.risco))}</div>` : '') + `</div></div>`).join('')}</div>`
     case 'rjhero': return `<div class="apdf-hero"><b>${e(String(b.n))}</b><span>de ${e(String(b.total))} ${b.total === 1 ? 'teste' : 'testes'} ${b.n === 1 ? 'já está' : 'já estão'} na referência para a idade</span></div>`
     case 'rikli': return _paPdfRikliHtml(b)
     case 'linha6': return `<div class="apdf-linha6"><span class="apdf-rj-n">Caminhada de 6 minutos</span><span>${e(b.texto)}</span></div>`

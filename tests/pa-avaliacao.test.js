@@ -27,7 +27,7 @@ const src = [
      PA_RJ_MIN_DELTA, PA_TX_ROTULOS, PA_PERIM_ORDER,
      paRikliSelo, paPdfModel, paPdfSections, paPdfPaginate, paPdfBlockH, paPdfHtml, paSvgGauge,
      paRikliBase, paRikliLado, paAllowsNegative, paNumFor, PA_RIKLI_LADOS,
-     paPdfFileTitle, PA_PDF_ASSINATURA, PA_PDF_GEO,
+     paPdfFileTitle, PA_PDF_ASSINATURA, PA_PDF_GEO, _paPdfIndRotulo, _paPdfIndFaixa,
      PA_PREPARO_PADRAO, PA_RPT_LIMITS, PA_REPORT_MAX_BYTES, PA_TRATAMENTOS, PA_COMPARAR_NENHUMA })`,
 ].join('\n')
 const T = vm.runInNewContext(src, { TextEncoder, console })
@@ -599,6 +599,20 @@ t('2c cabecalhos das secoes e capa sem rodape', () => {
   const capa = h.slice(0, h.indexOf('</section>'))
   assert.ok(!capa.includes('apdf-foot')); assert.ok(capa.includes('Relatório de avaliação física'))
   assert.ok(h.includes('Métodos: dobras cutâneas')); assert.ok(h.includes('Parecer do avaliador')) })
+
+t('2c indicadores em linhas: nome e faixa, regua, valor com antes e rotulo curto', () => {
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo())), {})
+  const ind = h.slice(h.indexOf('<div class="apdf-ind">'), h.indexOf('</div></div></div></div>', h.indexOf('<div class="apdf-ind">')))
+  assert.ok(ind.includes('<div class="apdf-ind-n">IMC</div><div class="apdf-ind-f">Adequado: 18,5 a 24,9 (OMS)</div>'), ind.slice(0, 300))
+  assert.ok(/<div class="apdf-ind-v">[^<]+<small>(antes [^<]+|primeira medida)<\/small><\/div>/.test(ind), ind.slice(ind.indexOf('apdf-ind-dir'), ind.indexOf('apdf-ind-dir') + 300))
+  assert.ok(!/\(OMS: |\(≥ |\(< /.test(ind.replace('(OMS)', '')), 'rotulo com a faixa')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: 'ok', texto: 'peso normal (OMS: 18,5–24,9)' }), 'Peso normal')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: 'alto', texto: 'risco aumentado (≥ 0,90)' }), 'Risco aumentado')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: 'ok', texto: 'até 1,25' }), 'Adequado')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: 'alto', texto: 'acima de 1,25' }), 'Risco aumentado')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: null, texto: 'informe o sexo para classificar' }), 'Sem classificação')
+  assert.strictEqual(T._paPdfIndFaixa('rcq', 'F'), 'Adequado: abaixo de 0,85')
+  assert.strictEqual(T.paPdfBlockH({ t: 'indicadores', itens: [1, 2, 3, 4] }), 58) })
 
 t('2c nome do arquivo sem caracteres proibidos', () => {
   assert.strictEqual(T.paPdfFileTitle('Aluno/Fict:icio', '2026-11-20'), 'Avaliacao fisica - Aluno-Fict-icio - 20-11-2026')
