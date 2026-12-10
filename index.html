@@ -18274,7 +18274,8 @@ function myPaItemModel(a, opts = {}) {
   if (opts.personalName) parts.push('Personal: ' + opts.personalName)
   if (n) parts.push(exam ? `${n} exame${pl}` : `${n} medida${pl}`)
   if (a?._hasReport) parts.push('relatório')
-  return { badge: exam ? 'Exame de sangue' : 'Avaliação física', exam, title: String(a?.title || ''), meta: parts.join(' · '), hasData: n > 0 || !!a?._hasReport }
+  return { badge: exam ? 'Exame de sangue' : 'Avaliação física', exam, title: String(a?.title || ''), meta: parts.join(' · '), hasData: n > 0 || !!a?._hasReport,
+           pdf: a?.kind === 'fisica' && a?.published_at != null && n > 0 }   // fase 2d: "Baixar PDF"
 }
 
 // Valor para mostrar: texto original do laudo quando há; senão o número com o sinal.
@@ -18366,6 +18367,24 @@ function myPaCompararTexto(report, list, selfId) {
   if (s.estado === 'padrao') return ''
   return s.estado === 'ok' ? 'Comparação do relatório: avaliação de ' + fmtDate(s.alvo.assessed_at) : 'Sem comparação'
 }
+
+// Fase 2d: o que o aluno pode ver do relatório e com qual avaliação o PDF dele compara.
+// list: avaliações que o aluno vê (só publicadas). O resumo gerado ('textos') cita valores da
+// avaliação comparada: só aparece com comparação válida e visível ('ok') ou sem comparação
+// ('nenhuma'). Rascunho, apagada ou sem configuração salva ('padrao') escondem os textos.
+// Parecer, metas e preparo não mudam. alvoId: 'ok' -> a escolhida; 'padrao' -> a publicada
+// anterior; rascunho, apagada ou 'nenhuma' -> null (PDF sem comparação).
+function myPaVisao(report, list, self) {
+  const s = paCompararStatus(paReportSplit(report).compararCom, list, self?.id)
+  const padrao = s.estado === 'padrao' ? paCompararOpcoes(list, self, null).valor : null
+  const alvoId = s.estado === 'ok' ? s.alvo.id : padrao && padrao !== PA_COMPARAR_NENHUMA ? padrao : null
+  return { estado: s.estado, textosOk: s.estado === 'ok' || s.estado === 'nenhuma', alvoId }
+}
+// Relatório sem a seção 'textos' quando o aluno não pode vê-la (as outras seções ficam iguais).
+function myPaFiltrarRelatorio(report, textosOk) {
+  if (textosOk || !report || !Array.isArray(report.sections)) return report
+  return { ...report, sections: report.sections.filter(sc => sc?.tipo !== 'textos') }
+}
 // @@my-pa-pure:end
 
 let _myPaPersonals = {}   // personal_id -> nome (só quando o aluno tem mais de um personal)
@@ -18378,7 +18397,7 @@ async function renderMyAssessments(gen) {
   body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
 
   const { data, error } = await sb.from('physical_assessments')
-    .select('id, title, assessed_at, file_path, created_at, kind, collected_at, lab, personal_id, entry_source, published_at')
+    .select('id, title, assessed_at, file_path, created_at, kind, collected_at, lab, personal_id, entry_source, published_at, sex, age_at_assessment, objetivo, avaliador')
     .eq('student_id', me.id)
     .order('assessed_at', { ascending: false }).order('created_at', { ascending: false })
   if (gen !== navGen) return
@@ -18417,6 +18436,7 @@ async function renderMyAssessments(gen) {
         </div>
         <div class="tpl-item-actions">
           ${v.hasData ? `<button class="btn btn-outline btn-sm" title="Ver os dados salvos" onclick="openMyAssessmentData('${a.id}')">Dados</button>` : ''}
+          ${v.pdf ? `<button class="btn btn-outline btn-sm" title="Baixar o relatório em PDF" onclick="exportMyAssessmentPdf('${a.id}')">${icon('file-down')} Baixar PDF</button>` : ''}
           ${paItemFlags(a).hasFile ? `<button class="btn btn-outline btn-sm" title="Abrir PDF em nova aba" onclick="openPhysicalAssessment('${a.id}')">${icon('eye')} Abrir PDF</button>` : ''}
         </div>
       </div>`
@@ -18457,7 +18477,9 @@ async function openMyAssessmentData(id) {
   }
   const v = myPaItemModel(a)
   const groups = myPaDataModel(a.kind, mRes.data || [])
-  const report = myPaReportBlocks(rRes.data)
+  // Fase 2d: sem a comparação visível, o resumo gerado (que cita a anterior) não aparece.
+  const vis = a.kind === 'fisica' ? myPaVisao(rRes.data, _paList, a) : { textosOk: true }
+  const report = myPaReportBlocks(myPaFiltrarRelatorio(rRes.data, vis.textosOk))
   const rows = groups.map(g => `
     <div class="my-pa-group">${escHtml(g.title)}</div>
     ${g.rows.map(r => `
@@ -20404,6 +20426,21 @@ async function exportAssessmentPdf(id) {
   if (_wpdfBusy || !_isUuid(id) || profile?.role !== 'personal') return
   const a = _paList.find(x => x.id === id && x.kind === 'fisica')
   if (!a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
+  const aluno = studentNameOf(a.student_id)
+  await _apdfGerar(a, { aluno: aluno === 'Aluno' ? '' : aluno, personal: true })
+}
+
+// Fase 2d: o aluno baixa o PDF de uma avaliação física publicada (a RLS só entrega as publicadas).
+async function exportMyAssessmentPdf(id) {
+  if (_wpdfBusy || !_isUuid(id) || profile?.role !== 'student') return
+  const a = _paList.find(x => x.id === id && x.kind === 'fisica' && x.published_at != null)
+  if (!a) { toast('Avaliação não encontrada. Abra a tela de novo.', 'error'); return }
+  await _apdfGerar(a, { aluno: String(profile?.name || '').trim(), personal: false })
+}
+
+// Monta e imprime o PDF. personal: comparação do personal e aviso de textos desatualizados;
+// aluno: comparação e textos pela regra de myPaVisao, sem aviso.
+async function _apdfGerar(a, o) {
   _wpdfBusy = true
   try {
     const [cur, rRes] = await Promise.all([
@@ -20412,16 +20449,22 @@ async function exportAssessmentPdf(id) {
     ])
     if (rRes.error) throw rRes.error
     if (!cur.n) { toast('Esta avaliação ainda não tem medidas salvas: preencha em "Dados" antes.', 'info'); return }
-    const sp = paReportSplit(rRes.data)
-    const cmp = paCompararOpcoes(_paList, a, sp.compararCom)
-    const alvo = _isUuid(cmp.valor) ? _paList.find(x => x.id === cmp.valor) : null
+    let sp = paReportSplit(rRes.data), alvoId
+    if (o.personal) alvoId = paCompararOpcoes(_paList, a, sp.compararCom).valor
+    else {
+      const vis = myPaVisao(rRes.data, _paList, a)
+      alvoId = vis.alvoId
+      if (!vis.textosOk) sp = { ...sp, textos: {}, textosBase: null }
+    }
+    const alvo = _isUuid(alvoId) ? _paList.find(x => x.id === alvoId) : null
     const prevRes = alvo ? await _apdfVals(alvo.id, alvo.sex, alvo.age_at_assessment) : null
     const prev = prevRes ? prevRes.vals : null
-    // Textos salvos com outros números ou outro tratamento: pergunta antes (Cancelar não gera).
-    const baseAtual = paPdfTextosBaseAtual(cur.rows, prevRes ? prevRes.rows : null, sp.tratamento, cmp.valor)
-    if (paPdfTextosDesatualizados(sp, baseAtual) && !confirm(PA_PDF_AVISO_TEXTOS)) return
-    const aluno = studentNameOf(a.student_id)
-    const model = paPdfModel({ aluno: aluno === 'Aluno' ? '' : aluno, a, cur: cur.vals, refs: cur.refs, prev,
+    // Textos salvos com outros números ou outro tratamento: pergunta antes (Cancelar não gera). Só o personal.
+    if (o.personal) {
+      const baseAtual = paPdfTextosBaseAtual(cur.rows, prevRes ? prevRes.rows : null, sp.tratamento, alvoId)
+      if (paPdfTextosDesatualizados(sp, baseAtual) && !confirm(PA_PDF_AVISO_TEXTOS)) return
+    }
+    const model = paPdfModel({ aluno: o.aluno || '', a, cur: cur.vals, refs: cur.refs, prev,
       prevDate: alvo?.assessed_at || null, sp })
     const sections = paPdfSections(model)
     const [imgs] = await Promise.all([_apdfImgs(), _apdfFonts()])
