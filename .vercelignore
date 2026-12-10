@@ -16,3 +16,6 @@
 !assets/
 assets/*
 !assets/logo-personal.png
+# Fase 2c — PDF da avaliacao fisica: ativos de marca INFIT e fontes (OFL).
+!assets/pdf/
+!assets/fonts/

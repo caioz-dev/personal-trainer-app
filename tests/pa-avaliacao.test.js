@@ -1,4 +1,4 @@
-// Testes da avaliacao fisica (fases 1, 2a e 2b). Somente dados ficticios.
+// Testes da avaliacao fisica (fases 1, 2a, 2b e 2c). Somente dados ficticios.
 // Uso, na raiz do repositorio: node tests/pa-avaliacao.test.js
 // Extrai os blocos puros marcados com // @@nome:begin/end do index.html e roda num contexto vm.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert')
@@ -18,13 +18,16 @@ const src = [
   grab(/function _isUuid\(id\) .*\n/, '_isUuid'),
   grab(/const PA_GROUP_TITLES = \{[\s\S]*?\}\n/, 'PA_GROUP_TITLES'),
   'function icon(n) { return "<svg data-i=\\"" + n + "\\"></svg>" }',
-  block('pa-parse-pure'), block('pa-calc-pure'), block('pa-text-pure'), block('pa-report-pure'),
+  block('pa-parse-pure'), block('pa-calc-pure'), block('pa-text-pure'), block('pa-report-pure'), block('pa-pdf-pure'),
   block('ex-parse-pure'), block('ex-review-pure'), block('my-pa-pure'),
   `;({ paReportSplit, paReportMerge, paReportValidate, paReportBytes, paPrefillTratamento, paCompararStatus,
      paCompararOpcoes, paSujeito, paReviewExtrasHtml, myPaReportBlocks, myPaReportHtml, myPaCompararTexto,
      myPaDataModel, paCalcIndices, paRisk, paRikliSituacao, paCompare, paDirection,
      paRikliTendencia, paSummaryModel, paTextDrafts, paTextosBase, paTextosHtml, paTxLimit,
      PA_RJ_MIN_DELTA, PA_TX_ROTULOS, PA_PERIM_ORDER,
+     paRikliSelo, paPdfModel, paPdfSections, paPdfPaginate, paPdfBlockH, paPdfHtml, paSvgGauge,
+     paRikliBase, paRikliLado, paAllowsNegative, paNumFor, PA_RIKLI_LADOS,
+     paPdfFileTitle, PA_PDF_ASSINATURA, PA_PDF_GEO, _paPdfIndRotulo, _paPdfIndFaixa, paPdfTextosBaseAtual, paPdfTextosDesatualizados, PA_PDF_AVISO_TEXTOS, paTextosBase,
      PA_PREPARO_PADRAO, PA_RPT_LIMITS, PA_REPORT_MAX_BYTES, PA_TRATAMENTOS, PA_COMPARAR_NENHUMA })`,
 ].join('\n')
 const T = vm.runInNewContext(src, { TextEncoder, console })
@@ -266,8 +269,9 @@ t('2b tendencia: so tendencia, sem referencia; sem anterior -> null', () => {
   assert.strictEqual(T.paRikliTendencia('levantar_cadeira', 10, undefined), null)
   assert.strictEqual(T.paRikliTendencia('preensao_d', 10, 20), null) })
 t('2b m provisorio: valores combinados', () => {
-  assert.deepStrictEqual(V(T.PA_RJ_MIN_DELTA), { levantar_cadeira: 2, flexao_antebraco: 2, marcha_2min: 5, sentar_alcancar: 2,
-    alcancar_costas: 2, levantar_caminhar: 0.5, caminhada_6min: 25 }) })
+  assert.deepStrictEqual(V(T.PA_RJ_MIN_DELTA), { levantar_cadeira: 2, flexao_antebraco: 2, flexao_antebraco_d: 2, flexao_antebraco_e: 2,
+    marcha_2min: 5, sentar_alcancar: 2, sentar_alcancar_d: 2, sentar_alcancar_e: 2,
+    alcancar_costas: 2, alcancar_costas_d: 2, alcancar_costas_e: 2, levantar_caminhar: 0.5, caminhada_6min: 25 }) })
 
 t('2b cartoes: os 8, com metodo J&P 7', () => {
   assert.deepStrictEqual([...M.cards.map(c => c.id)], ['massa_corporal', 'gordura', 'massa_gorda', 'massa_livre', 'imc', 'cintura', 'rcq', 'soma_dobras'])
@@ -396,6 +400,245 @@ t('2b bytes UTF-8 com textos acentuados contam no limite total', () => {
   const r = ok({ textos })
   assert.ok(T.paReportBytes(r.sections) > 2 * 15 * 290)
   assert.match(bad({ textos, relatorio: 'ã'.repeat(27000) }), /60 KB/) })
+
+// ── fase 2c: PDF da avaliacao (dados ficticios) ──
+const OK = { nivel: 'ok', texto: 'dentro da referência' }, ALTO = { nivel: 'alto', texto: 'abaixo da referência' }
+const selo = (s, t) => { const x = T.paRikliSelo(s, t); assert.ok(x.simbolo && x.texto, 'selo sem simbolo ou texto'); return x.texto }
+t('2c selo: na referencia vence a tendencia', () => {
+  for (const tend of [null, 'Melhorou muito', 'Melhorou', 'Manteve', 'Piorou']) assert.strictEqual(selo(OK, tend), 'Na referência')
+  assert.strictEqual(selo(T.paRikliSituacao('levantar_cadeira', 20, 12, 17), null), 'Na referência')     // melhor que o esperado
+  assert.strictEqual(selo(T.paRikliSituacao('levantar_caminhar', 4, 4.2, 6), 'Piorou'), 'Na referência') })
+t('2c selo: abaixo da referencia mostra a tendencia que mudou', () => {
+  assert.strictEqual(selo(ALTO, 'Melhorou muito'), 'Melhorou muito')
+  assert.strictEqual(selo(ALTO, 'Melhorou'), 'Melhorou')
+  assert.strictEqual(selo(ALTO, 'Piorou'), 'Piorou') })
+t('2c selo: abaixo da referencia e manteve ou sem anterior -> ponto de atencao', () => {
+  assert.strictEqual(selo(ALTO, 'Manteve'), 'Ponto de atenção')
+  assert.strictEqual(selo(ALTO, null), 'Ponto de atenção')
+  assert.strictEqual(selo(T.paRikliSituacao('levantar_caminhar', 7, 4.2, 6), null), 'Ponto de atenção') })
+t('2c selo: sem referencia usa a tendencia, inclusive manteve; sem os dois, traco', () => {
+  assert.strictEqual(selo(null, 'Manteve'), 'Manteve'); assert.strictEqual(selo(null, 'Melhorou'), 'Melhorou')
+  assert.strictEqual(selo(null, 'Melhorou muito'), 'Melhorou muito'); assert.strictEqual(selo(null, 'Piorou'), 'Piorou')
+  assert.strictEqual(selo(null, null), '—')
+  assert.deepStrictEqual(V(T.paRikliSelo(null, 'Piorou')), { id: 'piorou', simbolo: '↓', texto: 'Piorou' })
+  assert.deepStrictEqual(V(T.paRikliSelo(OK, null)), { id: 'ref', simbolo: '✓', texto: 'Na referência' }) })
+
+const CUR_PDF = { 'antropometria/massa_corporal': 80, 'antropometria/estatura': 1.78, 'perimetria/cintura': 88, 'perimetria/quadril': 100,
+  'adipometria/peitoral': 10, 'adipometria/axilar_media': 12, 'adipometria/tricipital': 11, 'adipometria/subescapular': 15,
+  'adipometria/abdominal': 20, 'adipometria/suprailiaca': 16, 'adipometria/coxa': 14,
+  'indices/gordura_jp7': 15.2, 'indices/massa_gorda': 12.16, 'indices/massa_livre': 67.84, 'indices/imc': 25.25, 'indices/rcq': 0.88,
+  'rikli_jones/levantar_cadeira': 14, 'rikli_jones/marcha_2min': 90, 'rikli_jones/levantar_caminhar': 5 }
+const PREV_PDF = { 'antropometria/massa_corporal': 82, 'perimetria/cintura': 91, 'perimetria/quadril': 101,
+  'rikli_jones/levantar_cadeira': 14, 'rikli_jones/marcha_2min': 80 }
+const modelo = (extra = {}) => T.paPdfModel({ aluno: 'Aluno Ficticio', a: { title: 'Avaliação ficticia', assessed_at: '2026-11-20', sex: 'M',
+  age_at_assessment: 40, objetivo: 'Objetivo ficticio', avaliador: 'Avaliador Ficticio' }, cur: CUR_PDF, prev: PREV_PDF, prevDate: '2026-08-20',
+  refs: { levantar_cadeira: { lo: 15, hi: 20 }, levantar_caminhar: { lo: 4, hi: 6 } }, sp: T.paReportSplit(null), ...extra })
+const ids = secs => [...secs.map(s => s.id)]
+t('2c secoes: omite o que nao tem dado e anexa a assinatura', () => {
+  const s = T.paPdfSections(modelo())
+  assert.deepStrictEqual(ids(s), ['capa', 'resumo', 'dobras', 'perimetria', 'rikli', 'fechamento'])
+  assert.ok(s[s.length - 1].anexar, 'so assinatura deve ir na pagina anterior')
+  const pages = T.paPdfPaginate(s)
+  assert.ok(!pages.some(p => p.sec === 'fechamento'), 'assinatura ganhou pagina propria')
+  assert.ok(pages[pages.length - 1].blocks.some(b => b.t === 'assinatura')) })
+t('2c secoes: com parecer, metas e preparo o fechamento tem pagina', () => {
+  const sp = T.paReportSplit(ok({ parecer: 'Parecer ficticio.\n\nSegundo paragrafo.', metas: [{ medida: 'Cintura', alvo: 'abaixo de 86 cm' }], preparo: 'Preparo ficticio.' }))
+  const s = T.paPdfSections(modelo({ sp }))
+  const f = s.find(x => x.id === 'fechamento')
+  assert.ok(!f.anexar); assert.deepStrictEqual([...f.blocks.map(b => b.t)], ['abertura', 'parecer', 'parecer', 'duas', 'metodos', 'assinatura'])
+  const duas = f.blocks.find(b => b.t === 'duas')
+  assert.deepStrictEqual(V(duas.metas), [{ medida: 'Cintura', alvo: 'abaixo de 86 cm' }]); assert.deepStrictEqual(V(duas.preparo.itens), ['Preparo ficticio.'])
+  assert.ok(T.paPdfPaginate(s).some(p => p.sec === 'fechamento')) })
+t('2c rikli: selo por teste no modelo', () => {
+  const r = modelo().rikli.rows
+  const by = k => r.find(x => x.key === k).lados[0].selo.texto
+  assert.strictEqual(by('levantar_cadeira'), 'Ponto de atenção')   // abaixo de 15 e manteve
+  assert.strictEqual(by('marcha_2min'), 'Melhorou muito')          // sem referencia, +10 com m = 5
+  assert.strictEqual(by('levantar_caminhar'), 'Na referência') })  // dentro de 4–6, sem anterior
+t('2c rodape n/N em todas as paginas', () => {
+  const pages = T.paPdfPaginate(T.paPdfSections(modelo()))
+  const h = T.paPdfHtml(pages, { aluno: 'Aluno Ficticio', data: '2026-11-20' })
+  const foots = h.match(/<footer class="apdf-foot">.*?<\/footer>/g)
+  assert.strictEqual(foots.length, pages.length - 1)                  // capa sem rodape
+  foots.forEach((f, i) => { assert.ok(f.includes(`<b>INFIT · ${i + 2}/${pages.length}</b>`), f)
+    assert.ok(f.includes('Luan Galvão · Doutor em Ciências da Saúde · CREF 9544-G/GO'), f) })
+  assert.strictEqual((h.match(/<section class="apdf-page/g) || []).length, pages.length) })
+t('2c tabela longa continua na pagina seguinte sem perder linha', () => {
+  const rows = Array.from({ length: 70 }, (_, i) => [{ txt: 'Linha ' + i }])
+  const pages = T.paPdfPaginate([{ id: 'x', titulo: 'Teste', blocks: [{ t: 'tabela', titulo: 'Tab', cols: ['A'], num: [false], rows }] }])
+  assert.ok(pages.length >= 3)
+  const all = pages.flatMap(p => p.blocks.flatMap(b => b.rows.map(r => r[0].txt)))
+  assert.deepStrictEqual([...all], rows.map(r => r[0].txt))
+  assert.strictEqual(pages[0].titulo, 'Teste'); assert.strictEqual(pages[1].titulo, 'Teste (continuação)')
+  assert.strictEqual(pages[1].blocks[0].titulo, 'Tab (continuação)')
+  for (const p of pages) assert.ok(p.blocks.reduce((s, b) => s + T.paPdfBlockH(b), 0) <= T.PA_PDF_GEO.corpo + 0.01, 'pagina passou da altura') })
+t('2c fator da medicao aumenta as paginas da secao', () => {
+  const s = [{ id: 'x', titulo: 'T', blocks: Array.from({ length: 12 }, () => ({ t: 'paragrafo', titulo: '', texto: 'a'.repeat(300) })) }]
+  const n1 = T.paPdfPaginate(s).length, n2 = T.paPdfPaginate(s, { fatores: { x: 1.8 } }).length
+  assert.ok(n2 > n1, `${n1} -> ${n2}`) })
+t('2c sem anterior: perimetria "novo", capa "Primeira avaliacao"', () => {
+  const m = modelo({ prev: null, prevDate: null })
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(m)), { aluno: 'Aluno Ficticio', data: '2026-11-20' })
+  assert.ok(h.includes('<span class="apdf-novo">novo</span>')); assert.ok(h.includes('1ª medida · 88 cm'))
+  assert.ok(h.includes('Primeira avaliação')); assert.ok(!h.includes('Comparativo entre'))
+  assert.strictEqual(m.capa.prevData, null) })
+t('2c com anterior: capa com o comparativo e cabecalho com as datas', () => {
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo())), { aluno: 'Aluno Ficticio', data: '2026-11-20', prevData: '2026-08-20' })
+  assert.ok(h.includes('Comparativo entre as avaliações de 20/08/2026 e 20/11/2026'))
+  assert.ok(h.includes('<span>20 · 11 · 2026</span>'))
+  assert.ok(h.includes('<span class="apdf-meta">Aluno Ficticio · 20/08 → 20/11/2026</span>'))
+  assert.ok(h.includes('91 → 88 cm')) })
+t('2c assinatura: constantes no fechamento; capa com o avaliador da avaliacao', () => {
+  assert.deepStrictEqual(V(T.PA_PDF_ASSINATURA), { nome: 'Luan Galvão', titulo: 'Doutor em Ciências da Saúde', registro: 'CREF 9544-G/GO' })
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo())), {})
+  const ass = h.slice(h.indexOf('<div class="apdf-ass">'))
+  assert.ok(ass.startsWith('<div class="apdf-ass"><div class="apdf-ass-linha"></div><div class="apdf-ass-nome">Luan Galvão</div><div class="apdf-ass-av">Doutor em Ciências da Saúde · CREF 9544-G/GO</div>'), ass.slice(0, 200))
+  // outro avaliador na avaliacao: a capa mostra o nome dele, sem o titulo e o CREF de quem assina
+  assert.ok(h.includes('<div class="apdf-capa-av">Avaliador Ficticio</div>')); assert.ok(!h.includes('apdf-capa-avi'))
+  const h2 = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo({ a: { assessed_at: '2026-11-20', avaliador: 'luan galvao' } }))), {})
+  assert.ok(h2.includes('<div class="apdf-capa-avi">Doutor em Ciências da Saúde · CREF 9544-G/GO</div>'))
+  const h3 = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo({ a: { assessed_at: '2026-11-20' } }))), {})
+  assert.ok(h3.includes('<div class="apdf-capa-av">Luan Galvão</div>')) })
+t('2c escape de HTML no PDF (nome, textos, metas e SVG)', () => {
+  const sp = T.paReportSplit(ok({ parecer: EVIL, metas: [{ medida: EVIL.slice(0, 60), alvo: EVIL }], preparo: EVIL,
+    textos: { resumo_titulo: EVIL, destaque_1: EVIL, frase_dobras: EVIL, rj_levantar_cadeira: EVIL } }))
+  const m = T.paPdfModel({ aluno: EVIL, a: { title: EVIL, assessed_at: '2026-11-20', objetivo: EVIL, avaliador: EVIL }, cur: CUR_PDF, prev: PREV_PDF, sp })
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(m)), { aluno: EVIL, data: '2026-11-20' })
+  assert.ok(!/<img src=x|<script|<\/textarea>/i.test(h), 'tag crua no PDF')
+  const svg = T.paSvgGauge({ min: 0, max: 10, zonas: [{ ate: 5, cor: '"><b>' }, { cor: '#000' }], v: 4, prev: 6, unit: '<b>', aria: EVIL })
+  assert.ok(!/<img|<script|<b>/i.test(svg)); assert.ok(svg.startsWith('<svg')) })
+// ── 2c: Rikli & Jones com lado D e E (dados ficticios) ──
+t('2c lados: chaves, base e negativo so na flexibilidade', () => {
+  assert.deepStrictEqual(V(T.PA_RIKLI_LADOS), { flexao_antebraco: ['flexao_antebraco_d', 'flexao_antebraco_e'],
+    sentar_alcancar: ['sentar_alcancar_d', 'sentar_alcancar_e'], alcancar_costas: ['alcancar_costas_d', 'alcancar_costas_e'] })
+  assert.strictEqual(T.paRikliBase('sentar_alcancar_e'), 'sentar_alcancar'); assert.strictEqual(T.paRikliLado('sentar_alcancar_e'), 'E')
+  assert.strictEqual(T.paRikliBase('preensao_d'), 'preensao_d'); assert.strictEqual(T.paRikliLado('levantar_cadeira'), null)
+  for (const k of ['sentar_alcancar', 'alcancar_costas', 'sentar_alcancar_d', 'sentar_alcancar_e', 'alcancar_costas_d', 'alcancar_costas_e'])
+    { assert.ok(T.paAllowsNegative('rikli_jones', k), k); assert.strictEqual(T.paNumFor('rikli_jones', k, '-3,5'), -3.5) }
+  for (const k of ['flexao_antebraco_d', 'flexao_antebraco_e', 'levantar_cadeira'])
+    { assert.ok(!T.paAllowsNegative('rikli_jones', k), k); assert.strictEqual(T.paNumFor('rikli_jones', k, '-1'), null) }
+  assert.ok(!T.paAllowsNegative('perimetria', 'sentar_alcancar_d'))
+  for (const k of ['flexao_antebraco_d', 'sentar_alcancar_e', 'alcancar_costas_d']) {
+    assert.ok(T.PA_TX_ROTULOS.includes('rj_' + k)); assert.strictEqual(T.PA_RJ_MIN_DELTA[k], 2) } })
+const CUR_LADOS = { ...CUR_PDF, 'rikli_jones/sentar_alcancar_d': -2, 'rikli_jones/sentar_alcancar_e': 3, 'rikli_jones/flexao_antebraco_d': 18,
+  'rikli_jones/flexao_antebraco_e': 16, 'rikli_jones/alcancar_costas': -9 }
+const PREV_LADOS = { ...PREV_PDF, 'rikli_jones/sentar_alcancar_d': -6, 'rikli_jones/sentar_alcancar_e': 3, 'rikli_jones/flexao_antebraco_d': 15 }
+const REFS_LADOS = { sentar_alcancar_d: { lo: -0.5, hi: 5 }, sentar_alcancar_e: { lo: -0.5, hi: 5 }, flexao_antebraco_e: { lo: 16, hi: 22 } }
+t('2c lados: D e E na mesma linha do teste, com referencia, tendencia e selo por lado', () => {
+  const m = modelo({ cur: CUR_LADOS, prev: PREV_LADOS, refs: REFS_LADOS })
+  const sa = m.rikli.rows.find(r => r.key === 'sentar_alcancar')
+  assert.deepStrictEqual(V(sa.lados.map(l => [l.lado, l.cur, l.prev, l.tendencia, l.selo.texto])),
+    [['D', -2, -6, 'Melhorou muito', 'Melhorou muito'], ['E', 3, 3, 'Manteve', 'Na referência']])
+  const fl = m.rikli.rows.find(r => r.key === 'flexao_antebraco')
+  assert.deepStrictEqual(V(fl.lados.map(l => [l.lado, l.tendencia, l.selo.texto])), [['D', 'Melhorou', 'Melhorou'], ['E', null, 'Na referência']])
+  const ac = m.rikli.rows.find(r => r.key === 'alcancar_costas')            // avaliacao antiga: lado unico
+  assert.deepStrictEqual(V(ac.lados.map(l => [l.lado, l.cur])), [[null, -9]])
+  assert.ok(m.rikli.temLados)
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(m)), {})
+  const tr = h.match(/<tr><td><div class="apdf-rj-n">Sentar e alcançar<\/div>.*?<\/tr>/)[0]
+  assert.ok(tr.includes('<span class="apdf-lado">D</span><b>−2 cm</b>') || tr.includes('<span class="apdf-lado">D</span><b>-2 cm</b>'), tr)
+  assert.ok(tr.includes('<span class="apdf-lado">E</span><b>3 cm</b>'), tr)
+  assert.strictEqual((tr.match(/apdf-selo /g) || []).length, 2)
+  assert.ok(h.includes('cada lado tem a sua referência e a sua tendência')) })
+t('2c lados: lado tem prioridade sobre a chave antiga do mesmo teste', () => {
+  const m = modelo({ cur: { ...CUR_LADOS, 'rikli_jones/sentar_alcancar': 1 }, prev: null })
+  assert.deepStrictEqual(V(m.rikli.rows.find(r => r.key === 'sentar_alcancar').lados.map(l => l.lado)), ['D', 'E']) })
+t('2c lados: textos rj_ por lado e frase geral conta resultados', () => {
+  const d = T.paTextDrafts(T.paSummaryModel(CUR_LADOS, PREV_LADOS, { prevDate: '2026-08-20' }), 'você')
+  assert.strictEqual(d.textos.rj_sentar_alcancar_d, 'Sentar e alcançar D.: de -6 cm para -2 cm (melhorou muito).')
+  assert.ok(/^Flexão de antebraço D\. \(30 s\): de 15 repetições para 18 repetições \(melhorou\)\.$/.test(d.textos.rj_flexao_antebraco_d), d.textos.rj_flexao_antebraco_d)
+  assert.ok(/resultados comparados\.$/.test(d.textos.frase_rikli), d.textos.frase_rikli) })
+
+// ── 2c: passe visual (textos e dados ausentes) ──
+t('2c resumo: mesmo verbo nao se repete na frase principal', () => {
+  const cur = { 'indices/massa_livre': 60, 'indices/massa_gorda': 15 }, prev = { 'indices/massa_livre': 61, 'indices/massa_gorda': 17 }
+  const d = T.paTextDrafts(T.paSummaryModel(cur, prev, {}), 'o senhor')
+  assert.strictEqual(d.textos.resumo_titulo, 'O senhor perdeu 1 kg de massa magra e 2 kg de gordura.')
+  const d2 = T.paTextDrafts(T.paSummaryModel({ ...cur, 'indices/massa_livre': 62 }, prev, {}), 'o senhor')
+  assert.strictEqual(d2.textos.resumo_titulo, 'O senhor ganhou 1 kg de massa magra e perdeu 2 kg de gordura.') })
+t('2c faixa de gordura: texto sem parenteses duplos', () => {
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo())), {})
+  assert.ok(h.includes('✓ dentro da faixa de 13 a 24%')); assert.ok(!h.includes('(13–24%)'))
+  assert.ok(h.includes('Onde você está · % de gordura, faixa de 13 a 24%'))
+  const sp = T.paReportSplit(ok({ tratamento: 'a senhora', parecer: 'x' }))
+  assert.ok(T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo({ sp }))), {}).includes('Onde a senhora está')) })
+t('2c dado ausente: sem cartao inventado e sem caixa da balanca', () => {
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo())), {})
+  assert.ok(!h.includes('Metabolismo de repouso')); assert.ok(!h.includes('Idade corporal')); assert.ok(!h.includes('Bioimpedância'))
+  assert.ok(!h.includes('O que está por trás'))                         // sem massa livre e gorda anteriores
+  const cur = { ...CUR_PDF, 'bioimpedancia/gordura_pct': 22, 'bioimpedancia/gasto_repouso': 1650 }
+  const hb = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo({ cur }))), {})
+  assert.ok(hb.includes('Metabolismo de repouso')); assert.ok(!hb.includes('Idade corporal')); assert.ok(!hb.includes('Gordura visceral ·'))
+  assert.ok(hb.includes('Por que a bioimpedância mostra um % de gordura diferente do das dobras?'))
+  const prev = { ...PREV_PDF, 'indices/massa_livre': 66, 'indices/massa_gorda': 14 }
+  const hp = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo({ prev }))), {})
+  assert.ok(hp.includes('O que está por trás do Δ na balança')); assert.ok(hp.includes('+1,84 kg')); assert.ok(hp.includes('−1,84 kg')) })
+t('2c rikli: bloco "N de M", caminhada de 6 min e situacao', () => {
+  const m = modelo()
+  assert.strictEqual(m.rikli.naRef, 1); assert.strictEqual(m.rikli.comRef, 2)
+  assert.strictEqual(m.rikli.seisMin, 'Não realizado nas duas avaliações')
+  assert.strictEqual(modelo({ prev: null }).rikli.seisMin, 'Não realizado nesta avaliação')
+  assert.strictEqual(modelo({ cur: { ...CUR_PDF, 'rikli_jones/caminhada_6min': 500 } }).rikli.seisMin, null)
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(m)), {})
+  assert.ok(h.includes('<b>1</b><span>de 2 testes já está na referência para a idade</span>'))
+  assert.ok(h.includes('≥ 15')); assert.ok(h.includes('≤ 6'))
+  assert.ok(h.includes('apdf-selo-ref" title="✓ Na referência">✓ Na referência'))
+  assert.ok(h.includes('apdf-selo-atencao" title="! Ponto de atenção">! Ponto de atenção'))
+  // setas em SVG inline (nao dependem da fonte); nenhum ↑ ↓ como texto fora do title
+  const mm = h.match(/apdf-selo-melhorou_muito" title="↑↑ Melhorou muito">(.*?)<\/span>/)[1]
+  assert.strictEqual((mm.match(/<svg class="apdf-seta"/g) || []).length, 2); assert.ok(mm.endsWith(' Melhorou muito'))
+  assert.ok(!/[↑↓]/.test(h.replace(/title="[^"]*"/g, ''))) })
+t('2c cabecalhos das secoes e capa sem rodape', () => {
+  const sp = T.paReportSplit(ok({ parecer: 'Parecer ficticio.', metas: [{ medida: 'Cintura', alvo: '86 cm' }] }))
+  const cur = { ...CUR_PDF, 'bioimpedancia/gordura_pct': 22 }
+  const pages = T.paPdfPaginate(T.paPdfSections(modelo({ sp, cur })))
+  const h = T.paPdfHtml(pages, {})
+  const hs = [...h.matchAll(/<h2 class="apdf-h">([^<]*)<\/h2>/g)].map(x => x[1])
+  for (const x of ['Resumo da avaliação', 'Composição corporal · Dobras cutâneas', 'Composição corporal · Bioimpedância',
+    'Perimetria e saúde', 'Aptidão funcional · Rikli &amp; Jones', 'Parecer e metas']) assert.ok(hs.includes(x), x)
+  const capa = h.slice(0, h.indexOf('</section>'))
+  assert.ok(!capa.includes('apdf-foot')); assert.ok(capa.includes('Relatório de avaliação física'))
+  assert.ok(h.includes('Métodos: dobras cutâneas')); assert.ok(h.includes('Parecer do avaliador')) })
+
+t('2c indicadores em linhas: nome e faixa, regua, valor com antes e rotulo curto', () => {
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(modelo())), {})
+  const ind = h.slice(h.indexOf('<div class="apdf-ind">'), h.indexOf('</div></div></div></div>', h.indexOf('<div class="apdf-ind">')))
+  assert.ok(ind.includes('<div class="apdf-ind-n">IMC</div><div class="apdf-ind-f">Adequado: 18,5 a 24,9 (OMS)</div>'), ind.slice(0, 300))
+  assert.ok(/<div class="apdf-ind-v">[^<]+<small>(antes [^<]+|primeira medida)<\/small><\/div>/.test(ind), ind.slice(ind.indexOf('apdf-ind-dir'), ind.indexOf('apdf-ind-dir') + 300))
+  assert.ok(!/\(OMS: |\(≥ |\(< /.test(ind.replace('(OMS)', '')), 'rotulo com a faixa')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: 'ok', texto: 'peso normal (OMS: 18,5–24,9)' }), 'Peso normal')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: 'alto', texto: 'risco aumentado (≥ 0,90)' }), 'Risco aumentado')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: 'ok', texto: 'até 1,25' }), 'Adequado')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: 'alto', texto: 'acima de 1,25' }), 'Risco aumentado')
+  assert.strictEqual(T._paPdfIndRotulo({ nivel: null, texto: 'informe o sexo para classificar' }), 'Sem classificação')
+  assert.strictEqual(T._paPdfIndFaixa('rcq', 'F'), 'Adequado: abaixo de 0,85')
+  assert.strictEqual(T.paPdfBlockH({ t: 'indicadores', itens: [1, 2, 3, 4] }), 58) })
+
+t('2c aviso do PDF: assinatura dos textos salvos x medidas salvas', () => {
+  const cur = [{ grp: 'antropometria', key: 'massa_corporal', value: 80 }, { grp: 'perimetria', key: 'cintura', value: 88.5 },
+    { grp: 'indices', key: 'imc', value: 25.25 }, { grp: 'perimetria', key: 'medida_livre', value: 12 },   // personalizada: fora da conta
+    { grp: 'rikli_jones', key: 'sentar_alcancar_d', value: -2.5 }, { grp: 'perimetria', key: 'quadril', value: null }]
+  const prev = [{ grp: 'antropometria', key: 'massa_corporal', value: 82 }, { grp: 'perimetria', key: 'medida_livre', value: 11 }]
+  const ID = '11111111-2222-4333-8444-555555555555'
+  // como a tela "Dados" calcula: medidas do catalogo + indices; a comparada inteira
+  const tela = T.paTextosBase('o senhor', ID, { 'antropometria/massa_corporal': 80, 'perimetria/cintura': 88.5, 'indices/imc': 25.25,
+    'rikli_jones/sentar_alcancar_d': -2.5 }, { 'antropometria/massa_corporal': 82, 'perimetria/medida_livre': 11 })
+  assert.strictEqual(T.paPdfTextosBaseAtual(cur, prev, 'o senhor', ID), tela)
+  assert.strictEqual(T.paPdfTextosBaseAtual(cur, null, null, null), T.paTextosBase('você', '', { 'antropometria/massa_corporal': 80,
+    'perimetria/cintura': 88.5, 'indices/imc': 25.25, 'rikli_jones/sentar_alcancar_d': -2.5 }, null))
+  const sp = b => ({ textos: { resumo_titulo: 'Texto ficticio' }, textosBase: b })
+  assert.strictEqual(T.paPdfTextosDesatualizados(sp(tela), tela), false)                                      // mesma base
+  assert.strictEqual(T.paPdfTextosDesatualizados(sp(tela), T.paPdfTextosBaseAtual(cur, prev, 'a senhora', ID)), true)   // outro tratamento
+  assert.strictEqual(T.paPdfTextosDesatualizados(sp(tela), T.paPdfTextosBaseAtual(cur.map(m => m.key === 'cintura' ? { ...m, value: 87 } : m), prev, 'o senhor', ID)), true)
+  assert.strictEqual(T.paPdfTextosDesatualizados({ textos: {}, textosBase: tela }, 'outra'), false)         // sem textos: nao pergunta
+  assert.strictEqual(T.paPdfTextosDesatualizados({ textos: { resumo_titulo: '  ' }, textosBase: tela }, 'outra'), false)
+  assert.strictEqual(T.paPdfTextosDesatualizados({ textos: { resumo_titulo: 'x' }, textosBase: null }, 'outra'), false)
+  assert.strictEqual(T.paPdfTextosDesatualizados(null, 'outra'), false)
+  assert.strictEqual(T.PA_PDF_AVISO_TEXTOS, 'Os textos do relatório foram gerados com outros números ou outro tratamento. Gerar o PDF mesmo assim?') })
+
+t('2c nome do arquivo sem caracteres proibidos', () => {
+  assert.strictEqual(T.paPdfFileTitle('Aluno/Fict:icio', '2026-11-20'), 'Avaliacao fisica - Aluno-Fict-icio - 20-11-2026')
+  assert.strictEqual(T.paPdfFileTitle('', null), 'Avaliacao fisica - Aluno') })
 
 console.log(`${n - fail}/${n} testes OK`)
 process.exit(fail ? 1 : 0)
