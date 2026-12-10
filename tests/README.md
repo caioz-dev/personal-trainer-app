@@ -6,7 +6,8 @@ Na raiz do repositório:
 
 ```
 node tests/check-scripts.js       # node --check em cada <script> inline do index.html
-node tests/pa-avaliacao.test.js   # avaliação física: fases 1, 2a, 2b e 2c
+node tests/pa-avaliacao.test.js   # avaliação física: fases 1, 2a, 2b, 2c e 2d
+node tests/comp-metricas.test.js  # seletor volume / carga / repetições do gráfico "Previsto × Executado"
 ```
 
 Cada arquivo imprime `N/N testes OK` e sai com código 1 se algum falhar.
@@ -26,3 +27,5 @@ Cada arquivo imprime `N/N testes OK` e sai com código 1 se algum falhar.
 ## Publicação
 
 A pasta `tests/` não vai para a Vercel: o `.vercelignore` é uma lista de permissão e não a libera.
+
+`comp-metricas.test.js` extrai o bloco `// @@comp-metricas-pure` e confere volume (mesma conta de antes), carga (média ponderada pelas repetições e máxima), repetições, exercício não executado como ponto vazio, exercício por tempo, peso do corpo, valores inválidos sem `NaN` e as séries e dicas do gráfico.

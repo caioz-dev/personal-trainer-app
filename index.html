@@ -7069,7 +7069,7 @@ function execGroupsSectionHTML(execGroups, { studentId, reviewsBySession = {}, c
                 <div class="comp-card-row"><span class="label">Executado</span><span style="color:var(--success);font-weight:600">${executedTxt}</span></div>
                 <div class="comp-card-row"><span class="label">Diferença</span><span>${diffCell}</span></div>
               </div>`
-              return { row, card, chart: { name: we?.exercise_name || '—', planned, executed } }
+              return { row, card, chart: compChartItem(we, sortedSets) }
             }
           })
           const exRows     = exItems.map(i => i.row).join('')
@@ -7278,32 +7278,9 @@ async function renderMyWorkout(gen) {
         }).join('')}</div>`
 
     // ── Execution groups ──
-    // Agrupa por session_id quando existir (sessão real do "Registrar ao vivo", onde cada
-    // série tem seu próprio executed_at); fallback por workout_id + executed_at exato para
-    // execuções antigas/manuais sem session_id (ver renderStudentSheet).
-    const execByWorkout = {}
-    for (const ex of executions) {
-      const key = ex.session_id ? `sid:${ex.session_id}` : (ex.workout_id + '|' + ex.executed_at)
-      if (!execByWorkout[key]) {
-        execByWorkout[key] = { workoutId: ex.workout_id, sessionId: ex.session_id || null, workoutName: ex.workouts?.name || (ex.workouts?.date ? fmtDate(ex.workouts.date) : '—'), executedAt: ex.executed_at, exerciseMap: {} }
-      }
-      const exId = execHistKey(ex)   // etapa E: exercício só de hoje agrupa pela chave do dia
-      if (!execByWorkout[key].exerciseMap[exId]) {
-        execByWorkout[key].exerciseMap[exId] = { exercise_id: exId, workout_exercises: execHistWE(ex), duration_executed_min: null, distance_executed_km: null, speed_executed_kmh: null, sets: [] }
-      }
-      const entry = execByWorkout[key].exerciseMap[exId]
-      // Item B: série feita com nome do dia mostra esse nome (o do treino é a reserva).
-      // Etapa E: com plano do dia gravado na série, o previsto é o do dia.
-      { const we = execHistWE(ex); if (we !== ex.workout_exercises) entry.workout_exercises = we }
-      if (ex.duration_executed_min != null) entry.duration_executed_min = ex.duration_executed_min
-      if (ex.distance_executed_km  != null) entry.distance_executed_km  = ex.distance_executed_km
-      if (ex.speed_executed_kmh    != null) entry.speed_executed_kmh    = ex.speed_executed_kmh
-      if (histHasSet(ex)) entry.sets.push(histSetEntry(ex))
-    }
-    const execGroups = Object.values(execByWorkout).map(g => ({
-      workoutId: g.workoutId, sessionId: g.sessionId, workoutName: g.workoutName, executedAt: g.executedAt,
-      items: Object.values(g.exerciseMap).sort((a, b) => a.exercise_id > b.exercise_id ? 1 : -1)
-    }))
+    // Mesmo agrupamento da ficha e do Meu Histórico (buildExecGroups): por session_id, com
+    // fallback por workout_id + executed_at exato para execuções antigas/manuais.
+    const execGroups = buildExecGroups(executions)
 
     const execSectionHTML = execGroups.length
       ? execGroups.map(group => {
@@ -7349,7 +7326,7 @@ async function renderMyWorkout(gen) {
                 <div class="comp-card-row"><span class="label">Executado</span><span style="color:var(--success);font-weight:600">${executedTxt}</span></div>
                 <div class="comp-card-row"><span class="label">Diferença</span><span>${diffCell}</span></div>
               </div>`
-              return { row, card, chart: { name: we?.exercise_name || '—', planned, executed } }
+              return { row, card, chart: compChartItem(we, sortedSets) }
             }
           })
           const exRows     = exItems.map(i => i.row).join('')
@@ -8721,6 +8698,79 @@ function initChart(canvasId, ws) {
 // por execUid. Só exercícios de musculação entram no gráfico (eixo Y é peso em
 // kg — aeróbico usa km/min, unidade incompatível), por isso o botão de gráfico
 // só é exibido quando há ao menos um exercício de musculação na execução.
+// @@comp-metricas-pure:begin
+// Seletor do gráfico "Previsto × Executado": volume, carga e repetições por exercício de
+// musculação. Sem DOM e sem rede: testado em Node (tests/comp-metricas.test.js).
+const COMP_METRICAS = {
+  volume: { rotulo: 'Volume (kg)', unidade: 'kg' },
+  carga:  { rotulo: 'Carga (kg)',  unidade: 'kg' },
+  reps:   { rotulo: 'Repetições',  unidade: 'reps' },
+}
+const _compNum = v => { const n = typeof v === 'number' ? v : parseFloat(v); return Number.isFinite(n) ? n : null }
+const _compR2 = x => Math.round(x * 100) / 100
+// we: previsto (já com o plano do dia); sets: séries feitas [{ weight_executed, reps_executed }].
+// Volume: sets × reps × kg previsto; executado = soma de kg × reps (como antes).
+// Carga: kg previsto; executado = média ponderada pelas repetições (sem repetições: média
+// simples das cargas) e a máxima. Repetições: sets × reps; executado = soma.
+// Não executado (sem série): executado null nas 3 (ponto vazio). Por tempo: repetições null.
+function compMetricas(we, sets) {
+  const tempo = we?.measure === 'tempo'
+  const pSets = _compNum(we?.sets) || 0, pReps = _compNum(we?.reps) || 0, pKg = _compNum(we?.weight_kg) || 0
+  const ss = Array.isArray(sets) ? sets : [], feito = ss.length > 0
+  let vol = 0, reps = 0, kgReps = 0, repsComKg = 0, somaKg = 0, nKg = 0, max = null
+  for (const st of ss) {
+    const kg = _compNum(st?.weight_executed), r = _compNum(st?.reps_executed)
+    vol += (kg || 0) * (r || 0)
+    if (r != null) reps += r
+    if (kg != null) {
+      somaKg += kg; nKg++; max = max == null ? kg : Math.max(max, kg)
+      if (r != null && r > 0) { kgReps += kg * r; repsComKg += r }
+    }
+  }
+  const media = repsComKg > 0 ? kgReps / repsComKg : nKg ? somaKg / nKg : null
+  return {
+    tempo,
+    volume: { previsto: _compR2(pSets * pReps * pKg), executado: feito ? _compR2(vol) : null },
+    carga:  { previsto: _compR2(pKg), executado: feito && media != null ? _compR2(media) : null, max: feito && max != null ? _compR2(max) : null },
+    reps:   { previsto: tempo ? null : pSets * pReps, executado: feito && !tempo ? reps : null },
+  }
+}
+// Item do gráfico de um exercício de musculação (usado pela ficha, pelo Meu Histórico e pelo Meu Treino).
+function compChartItem(we, sets) { return { name: we?.exercise_name || '—', ...compMetricas(we, sets) } }
+// Séries do Chart.js para a métrica: rótulos, previsto, executado (null = ponto vazio) e a dica.
+function compChartSeries(items, metrica) {
+  const m = COMP_METRICAS[metrica] ? metrica : 'volume', u = COMP_METRICAS[m].unidade
+  const fmt = v => Number(v).toLocaleString('pt-BR')
+  const xs = items || []
+  return {
+    metrica: m, unidade: u,
+    labels: xs.map(d => d.name),
+    previsto: xs.map(d => d[m]?.previsto ?? null),
+    executado: xs.map(d => d[m]?.executado ?? null),
+    dica: (serie, i) => {
+      const d = xs[i]; if (!d) return ''
+      const v = serie === 'previsto' ? d[m]?.previsto : d[m]?.executado
+      if (v == null) return m === 'reps' && d.tempo ? 'por tempo' : serie === 'executado' ? 'não executado' : '—'
+      if (m === 'carga' && serie === 'executado' && d.carga.max != null) return `média ${fmt(v)} kg · máx ${fmt(d.carga.max)} kg`
+      return `${fmt(v)} ${u}`
+    },
+  }
+}
+// @@comp-metricas-pure:end
+
+let _compMetrica = 'volume'   // escolha do seletor, a mesma para todos os cards (só na memória)
+
+// Seletor de métrica: criado dentro da área do gráfico na primeira vez (o HTML dos cards não muda).
+function _compSeletorHtml(execUid) {
+  return `<div class="comp-view-toggle comp-metric-sel" role="radiogroup" aria-label="Métrica do gráfico">${
+    Object.entries(COMP_METRICAS).map(([k, v]) => `<button type="button" class="comp-view-tab${k === _compMetrica ? ' active' : ''}" role="radio" aria-checked="${k === _compMetrica}" data-metrica="${k}" onclick="event.stopPropagation();setCompMetrica('${execUid}','${k}')">${escHtml(v.rotulo)}</button>`).join('')}</div>`
+}
+function setCompMetrica(execUid, metrica) {
+  if (!COMP_METRICAS[metrica]) return
+  _compMetrica = metrica
+  renderCompChart(execUid)
+}
+
 function setCompView(execUid, view) {
   const tableView = document.getElementById('comp-table-view-' + execUid)
   const chartView = document.getElementById('comp-chart-view-' + execUid)
@@ -8744,19 +8794,28 @@ function renderCompChart(execUid) {
 
   if (compCharts[execUid]) { try { compCharts[execUid].destroy() } catch {} ; delete compCharts[execUid] }
 
+  const view = document.getElementById('comp-chart-view-' + execUid)
+  let sel = view?.querySelector('.comp-metric-sel')
+  if (view && !sel) { view.insertAdjacentHTML('afterbegin', _compSeletorHtml(execUid)); sel = view.querySelector('.comp-metric-sel') }
+  sel?.querySelectorAll('[data-metrica]').forEach(b => {
+    const on = b.dataset.metrica === _compMetrica
+    b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on))
+  })
+  const S = compChartSeries(data, _compMetrica)
+
   compCharts[execUid] = new Chart(canvas, {
     type: 'line',
     data: {
-      labels: data.map(d => d.name),
+      labels: S.labels,
       datasets: [
         {
-          label: 'Previsto', data: data.map(d => d.planned),
+          label: 'Previsto', data: S.previsto,
           borderColor: '#567FFF', backgroundColor: 'rgba(86,115,255,0.07)',
           borderWidth: 2, pointBackgroundColor: '#567FFF', pointRadius: 4, pointHoverRadius: 7,
           fill: false, tension: 0.3
         },
         {
-          label: 'Executado', data: data.map(d => d.executed),
+          label: 'Executado', data: S.executado,
           borderColor: '#4ADE80', backgroundColor: 'rgba(74,222,128,0.07)',
           borderWidth: 2, pointBackgroundColor: '#4ADE80', pointRadius: 4, pointHoverRadius: 7,
           fill: false, tension: 0.3
@@ -8768,13 +8827,13 @@ function renderCompChart(execUid) {
       maintainAspectRatio: false,
       plugins: {
         legend:  { display: true, labels: { color: 'rgb(143,154,178)', font: { size: 11, family: 'Montserrat' } } },
-        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.parsed.y.toLocaleString('pt-BR')} kg` } }
+        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${S.dica(c.datasetIndex === 0 ? 'previsto' : 'executado', c.dataIndex)}` } }
       },
       scales: {
         x: { grid: { color: 'rgba(144,158,186,0.06)' }, ticks: { font: { size: 11, family: 'Montserrat' }, color: 'rgb(143,154,178)', maxRotation: 45 } },
         y: { grid: { color: 'rgba(144,158,186,0.06)' }, beginAtZero: true,
              ticks: { font: { size: 11, family: 'Montserrat' }, color: 'rgb(143,154,178)',
-                      callback: v => v.toLocaleString('pt-BR') + ' kg' } }
+                      callback: v => v.toLocaleString('pt-BR') + ' ' + S.unidade } }
       }
     }
   })
