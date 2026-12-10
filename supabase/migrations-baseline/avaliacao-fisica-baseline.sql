@@ -1,8 +1,8 @@
 -- ============================================================================
 -- REFERENCIA DO ESTADO ATUAL - NAO REAPLICAR
 -- Avaliacao fisica e exames: physical_assessments, assessment_measurements,
--- assessment_reports, purge_log, purge_files, bucket physical-assessments e
--- RPCs relacionadas.
+-- assessment_reports, purge_log, purge_files, assessment_photos, buckets
+-- physical-assessments e assessment-photos e RPCs relacionadas.
 --
 -- Reconstruido em 2026-12-09 a partir de consulta SOMENTE DE LEITURA aos
 -- catalogos do Postgres (pg_catalog, information_schema, pg_policies,
@@ -13,6 +13,17 @@
 -- sexo/idade/objetivo/avaliador, indices e Rikli & Jones), com os mesmos
 -- SELECTs de catalogo rodados via MCP (so leitura, nenhuma linha de dado).
 -- Passa a incluir purge_log, purge_files e pa_today(), antes so referenciados.
+--
+-- Atualizado em 2026-12-10, apos a Fase 3 (fotos da avaliacao), com SELECTs de
+-- catalogo via MCP (information_schema.columns, pg_constraint, pg_indexes,
+-- pg_get_triggerdef, pg_policies, pg_get_functiondef, pg_class.relacl,
+-- pg_proc.proacl, storage.buckets; nenhuma linha de dado). Entram: tabela
+-- assessment_photos (secao 3c), coluna purge_files.bucket, policies da tabela
+-- (7b) e do bucket assessment-photos (8b), funcoes de gatilho e o
+-- retention_report com o motivo foto_solta (md5 iguais ao banco). As outras 6
+-- funcoes da secao 9 foram conferidas por md5 contra o banco: iguais (o banco
+-- guarda o corpo de algumas com CRLF; aqui ficam com LF).
+-- Policies 7b e 8b: expressoes copiadas como o pg_policies devolve.
 --
 -- Este arquivo documenta o banco; ele NAO e uma migration. Nao rodar.
 -- A ordem e a forma (CREATE TABLE com constraints separadas) foram montadas a
@@ -229,11 +240,14 @@ alter table public.purge_log enable row level security;   -- force = false
 create table public.purge_files (
   file_path    text        not null,
   personal_id  uuid        not null,
-  purged_at    timestamptz not null default now()
+  purged_at    timestamptz not null default now(),
+  bucket       text        not null default 'physical-assessments'::text   -- Fase 3
 );
 
 alter table public.purge_files
   add constraint purge_files_pkey primary key (file_path),
+  add constraint purge_files_bucket_check
+    check ((bucket = any (array['physical-assessments'::text, 'assessment-photos'::text]))),
   add constraint purge_files_personal_id_fkey
     foreign key (personal_id) references profiles(id) on delete cascade,
   add constraint purge_files_owner_check
@@ -242,17 +256,72 @@ alter table public.purge_files
 alter table public.purge_files enable row level security;   -- force = false
 
 
+-- ── 3c. assessment_photos (Fase 3: fotos da avaliacao fisica) ───────────────
+create table public.assessment_photos (
+  id             uuid        not null default gen_random_uuid(),
+  assessment_id  uuid        not null,
+  personal_id    uuid        not null,
+  student_id     uuid,
+  pose           text        not null,
+  file_path      text        not null,
+  width_px       smallint    not null,
+  height_px      smallint    not null,
+  bytes          integer     not null,
+  autorizado_em  timestamptz not null,
+  created_at     timestamptz not null default now()
+);
+
+alter table public.assessment_photos
+  add constraint assessment_photos_pkey primary key (id),
+  add constraint assessment_photos_file_path_key unique (file_path),
+  add constraint assessment_photos_assessment_id_fkey
+    foreign key (assessment_id) references physical_assessments(id) on delete cascade,
+  add constraint assessment_photos_personal_id_fkey
+    foreign key (personal_id) references profiles(id) on delete cascade,
+  add constraint assessment_photos_student_id_fkey
+    foreign key (student_id) references profiles(id) on delete set null,
+  add constraint assessment_photos_pose_check
+    check ((pose = any (array['frente'::text, 'costas'::text, 'lado_direito'::text, 'lado_esquerdo'::text, 'outra'::text]))),
+  add constraint assessment_photos_dims_check
+    check ((((width_px >= 1) and (width_px <= 1600)) and ((height_px >= 1) and (height_px <= 1600)))),
+  add constraint assessment_photos_bytes_check
+    check (((bytes >= 1) and (bytes <= 3145728))),
+  add constraint assessment_photos_path_check
+    check (((file_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'::text)
+      and (split_part(file_path, '/'::text, 1) = (personal_id)::text)
+      and ((student_id is null) or (split_part(file_path, '/'::text, 2) = (student_id)::text))
+      and (split_part(file_path, '/'::text, 3) = (assessment_id)::text)
+      and (split_part(file_path, '/'::text, 4) = ((id)::text || '.jpg'::text))));
+
+create index assessment_photos_assessment_idx on public.assessment_photos using btree (assessment_id);
+create index assessment_photos_owner_idx      on public.assessment_photos using btree (personal_id, student_id);
+
+-- BEFORE INSERT: preenche personal_id/student_id da avaliacao, so 'fisica', limite 8,
+-- created_at e autorizado_em = now(). AFTER DELETE: anota o arquivo em purge_files.
+create trigger assessment_photos_fill
+  before insert on public.assessment_photos
+  for each row execute function assessment_photos_fill();
+create trigger assessment_photos_to_purge
+  after delete on public.assessment_photos
+  for each row execute function assessment_photos_to_purge();
+
+alter table public.assessment_photos enable row level security;   -- force = false
+
+
 -- ── 4. Privilegios ──────────────────────────────────────────────────────────
 -- Nivel de tabela (relacl):
 --   physical_assessments, assessment_measurements, assessment_reports:
 --     authenticated = DELETE, INSERT, MAINTAIN, SELECT (sem UPDATE de tabela)
 --   purge_log, purge_files: authenticated = SELECT (escrita so pelas RPCs SECURITY DEFINER)
+--   assessment_photos: authenticated = SELECT, INSERT, DELETE (relacl authenticated=ard;
+--     sem UPDATE e sem MAINTAIN)
 --   postgres e service_role: todos (inclui MAINTAIN).
 grant select, insert, delete on public.physical_assessments    to authenticated;
 grant select, insert, delete on public.assessment_measurements to authenticated;
 grant select, insert, delete on public.assessment_reports      to authenticated;
 grant select                 on public.purge_log               to authenticated;
 grant select                 on public.purge_files             to authenticated;
+grant select, insert, delete on public.assessment_photos       to authenticated;
 -- Nivel de coluna (attacl {authenticated=w/postgres}): UPDATE so nestas 9 colunas.
 -- Fase 1 acrescentou published_at, sex, age_at_assessment, objetivo e avaliador.
 -- entry_source NAO tem UPDATE.
@@ -362,6 +431,30 @@ create policy purge_files_personal_select on public.purge_files
   using ((personal_id = ( select auth.uid() as uid)));
 
 
+-- ── 7b. Policies: assessment_photos (Fase 3) ────────────────────────────────
+create policy assessment_photos_personal_select on public.assessment_photos
+  as permissive for select to authenticated
+  using ((personal_id = ( SELECT auth.uid() AS uid)));
+
+create policy assessment_photos_personal_insert on public.assessment_photos
+  as permissive for insert to authenticated
+  with check (((personal_id = ( SELECT auth.uid() AS uid)) AND (get_my_role() = 'personal'::text) AND (EXISTS ( SELECT 1
+   FROM personal_students ps
+  WHERE ((ps.personal_id = ( SELECT auth.uid() AS uid)) AND (ps.student_id = assessment_photos.student_id) AND ps.active)))));
+
+create policy assessment_photos_personal_delete on public.assessment_photos
+  as permissive for delete to authenticated
+  using ((personal_id = ( SELECT auth.uid() AS uid)));
+
+-- Aluno: so fotos de avaliacao publicada, vinculo ativo e nao arquivado.
+create policy assessment_photos_student_select on public.assessment_photos
+  as permissive for select to authenticated
+  using (((student_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1
+   FROM (physical_assessments pa
+     JOIN personal_students ps ON (((ps.personal_id = pa.personal_id) AND (ps.student_id = pa.student_id))))
+  WHERE ((pa.id = assessment_photos.assessment_id) AND (pa.student_id = ( SELECT auth.uid() AS uid)) AND (pa.published_at IS NOT NULL) AND ps.active AND (ps.archived_at IS NULL))))));
+
+
 -- ── 8. Storage: bucket physical-assessments ─────────────────────────────────
 -- public = false | file_size_limit = 10485760 (10 MB) | allowed_mime_types = {application/pdf}
 -- insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -455,6 +548,54 @@ create policy physical_assessments_obj_delete_purged on storage.objects
        from physical_assessments pa
       where (pa.file_path = objects.name))))));
 
+-- ── 8b. Storage: bucket assessment-photos (Fase 3) ─────────────────────────
+-- public = false | file_size_limit = 3145728 (3 MB) | allowed_mime_types = {image/jpeg}
+-- insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+-- values ('assessment-photos', 'assessment-photos', false, 3145728, array['image/jpeg']);
+-- Caminho: <personal>/<aluno>/<avaliacao>/<id da foto>.jpg. Sem policy de UPDATE.
+-- O bucket so sai pelo painel do Storage (os gatilhos protect_* barram delete por SQL).
+
+-- Upload so com a linha ja gravada e vinculo ativo.
+create policy assessment_photos_obj_insert on storage.objects
+  as permissive for insert to authenticated
+  with check (((bucket_id = 'assessment-photos'::text) AND (name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) AND (get_my_role() = 'personal'::text) AND (EXISTS ( SELECT 1
+   FROM (assessment_photos ap
+     JOIN personal_students ps ON (((ps.personal_id = ap.personal_id) AND (ps.student_id = ap.student_id))))
+  WHERE ((ap.file_path = objects.name) AND (ap.personal_id = ( SELECT auth.uid() AS uid)) AND ps.active)))));
+
+create policy assessment_photos_obj_personal_select on storage.objects
+  as permissive for select to authenticated
+  using (((bucket_id = 'assessment-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) AND (EXISTS ( SELECT 1
+   FROM (assessment_photos ap
+     JOIN personal_students ps ON (((ps.personal_id = ap.personal_id) AND (ps.student_id = ap.student_id))))
+  WHERE ((ap.file_path = objects.name) AND (ap.personal_id = ( SELECT auth.uid() AS uid)) AND ps.active)))));
+
+-- Aluno: so arquivo de avaliacao publicada, vinculo ativo e nao arquivado.
+create policy assessment_photos_obj_student_select on storage.objects
+  as permissive for select to authenticated
+  using (((bucket_id = 'assessment-photos'::text) AND ((storage.foldername(name))[2] = (( SELECT auth.uid() AS uid))::text) AND (EXISTS ( SELECT 1
+   FROM ((assessment_photos ap
+     JOIN physical_assessments pa ON ((pa.id = ap.assessment_id)))
+     JOIN personal_students ps ON (((ps.personal_id = pa.personal_id) AND (ps.student_id = pa.student_id))))
+  WHERE ((ap.file_path = objects.name) AND (ap.student_id = ( SELECT auth.uid() AS uid)) AND (pa.published_at IS NOT NULL) AND ps.active AND (ps.archived_at IS NULL)))));
+
+-- Foto solta (sem linha): mais de 1 h ou anotada em purge_files deste bucket.
+create policy assessment_photos_obj_loose_select on storage.objects
+  as permissive for select to authenticated
+  using (((bucket_id = 'assessment-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) AND (get_my_role() = 'personal'::text) AND ((created_at < (now() - '01:00:00'::interval)) OR (EXISTS ( SELECT 1
+   FROM purge_files pf
+  WHERE ((pf.file_path = objects.name) AND (pf.bucket = 'assessment-photos'::text) AND (pf.personal_id = ( SELECT auth.uid() AS uid)))))) AND (NOT (EXISTS ( SELECT 1
+   FROM assessment_photos ap
+  WHERE (ap.file_path = objects.name))))));
+
+create policy assessment_photos_obj_loose_delete on storage.objects
+  as permissive for delete to authenticated
+  using (((bucket_id = 'assessment-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) AND (get_my_role() = 'personal'::text) AND ((created_at < (now() - '01:00:00'::interval)) OR (EXISTS ( SELECT 1
+   FROM purge_files pf
+  WHERE ((pf.file_path = objects.name) AND (pf.bucket = 'assessment-photos'::text) AND (pf.personal_id = ( SELECT auth.uid() AS uid)))))) AND (NOT (EXISTS ( SELECT 1
+   FROM assessment_photos ap
+  WHERE (ap.file_path = objects.name))))));
+
 -- Outras policies de storage.objects existentes (bucket avatars, publico para leitura):
 -- avatars_public_select (select, public), avatars_insert_own, avatars_update_own,
 -- avatars_delete_own (authenticated, pasta 1 = auth.uid()). Fora do escopo.
@@ -467,6 +608,7 @@ create policy physical_assessments_obj_delete_purged on storage.objects
 --   get_my_role, purge_assessment, purge_student_assessments, retention_report,
 --   save_assessment_data: postgres, authenticated, service_role
 --   pa_fill_student_name (trigger), pa_today: postgres, service_role
+--   assessment_photos_fill, assessment_photos_to_purge (gatilhos, Fase 3): postgres, service_role
 -- SECURITY DEFINER: todas, exceto save_assessment_data e pa_today (INVOKER).
 -- Todas com search_path = public.
 
@@ -620,6 +762,21 @@ AS $function$
      and not exists (
        select 1 from public.physical_assessments pa
         where pa.file_path = o.name)
+  union all
+  select null, null, null, null, null, null, 'foto_solta', o.name
+    from storage.objects o
+   where o.bucket_id = 'assessment-photos'
+     and public.get_my_role() = 'personal'
+     and (storage.foldername(o.name))[1] = auth.uid()::text
+     and (o.created_at < now() - interval '1 hour'
+          or exists (
+            select 1 from public.purge_files pf
+             where pf.file_path = o.name
+               and pf.personal_id = auth.uid()
+               and pf.bucket = 'assessment-photos'))
+     and not exists (
+       select 1 from public.assessment_photos ap
+        where ap.file_path = o.name)
 $function$;
 
 CREATE OR REPLACE FUNCTION public.save_assessment_data(p_assessment_id uuid, p_measurements jsonb, p_report jsonb, p_source text DEFAULT 'pdf_regras'::text)
@@ -696,6 +853,50 @@ begin
             p_report -> 'sections', p_source);
   end if;
   return v_n;
+end
+$function$;
+
+-- Fase 3: funcoes dos gatilhos de assessment_photos (SECURITY DEFINER; EXECUTE so postgres e service_role).
+CREATE OR REPLACE FUNCTION public.assessment_photos_fill()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_personal uuid; v_student uuid; v_kind text;
+begin
+  select personal_id, student_id, kind into v_personal, v_student, v_kind
+    from public.physical_assessments where id = new.assessment_id;
+  if not found or v_kind <> 'fisica' or v_student is null then
+    raise exception 'avaliação inválida para foto' using errcode = '22023';
+  end if;
+  if (select count(*) from public.assessment_photos
+       where assessment_id = new.assessment_id) >= 8 then
+    raise exception 'limite de 8 fotos por avaliação' using errcode = '22023';
+  end if;
+  new.personal_id := v_personal;
+  new.student_id  := v_student;
+  new.created_at  := now();
+  -- Caixa marcada (valor enviado nao nulo): vale a hora do banco. Nulo: o NOT NULL recusa.
+  if new.autorizado_em is not null then
+    new.autorizado_em := now();
+  end if;
+  return new;
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.assessment_photos_to_purge()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  insert into public.purge_files (file_path, personal_id, bucket)
+  select old.file_path, old.personal_id, 'assessment-photos'
+   where exists (select 1 from public.profiles p where p.id = old.personal_id)
+  on conflict (file_path) do nothing;
+  return old;
 end
 $function$;
 
