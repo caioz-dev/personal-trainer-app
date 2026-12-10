@@ -27,7 +27,7 @@ const src = [
      PA_RJ_MIN_DELTA, PA_TX_ROTULOS, PA_PERIM_ORDER,
      paRikliSelo, paPdfModel, paPdfSections, paPdfPaginate, paPdfBlockH, paPdfHtml, paSvgGauge,
      paRikliBase, paRikliLado, paAllowsNegative, paNumFor, PA_RIKLI_LADOS,
-     paPdfFileTitle, PA_PDF_ASSINATURA, PA_PDF_GEO, _paPdfIndRotulo, _paPdfIndFaixa,
+     paPdfFileTitle, PA_PDF_ASSINATURA, PA_PDF_GEO, _paPdfIndRotulo, _paPdfIndFaixa, paPdfTextosBaseAtual, paPdfTextosDesatualizados, PA_PDF_AVISO_TEXTOS, paTextosBase,
      PA_PREPARO_PADRAO, PA_RPT_LIMITS, PA_REPORT_MAX_BYTES, PA_TRATAMENTOS, PA_COMPARAR_NENHUMA })`,
 ].join('\n')
 const T = vm.runInNewContext(src, { TextEncoder, console })
@@ -613,6 +613,28 @@ t('2c indicadores em linhas: nome e faixa, regua, valor com antes e rotulo curto
   assert.strictEqual(T._paPdfIndRotulo({ nivel: null, texto: 'informe o sexo para classificar' }), 'Sem classificação')
   assert.strictEqual(T._paPdfIndFaixa('rcq', 'F'), 'Adequado: abaixo de 0,85')
   assert.strictEqual(T.paPdfBlockH({ t: 'indicadores', itens: [1, 2, 3, 4] }), 58) })
+
+t('2c aviso do PDF: assinatura dos textos salvos x medidas salvas', () => {
+  const cur = [{ grp: 'antropometria', key: 'massa_corporal', value: 80 }, { grp: 'perimetria', key: 'cintura', value: 88.5 },
+    { grp: 'indices', key: 'imc', value: 25.25 }, { grp: 'perimetria', key: 'medida_livre', value: 12 },   // personalizada: fora da conta
+    { grp: 'rikli_jones', key: 'sentar_alcancar_d', value: -2.5 }, { grp: 'perimetria', key: 'quadril', value: null }]
+  const prev = [{ grp: 'antropometria', key: 'massa_corporal', value: 82 }, { grp: 'perimetria', key: 'medida_livre', value: 11 }]
+  const ID = '11111111-2222-4333-8444-555555555555'
+  // como a tela "Dados" calcula: medidas do catalogo + indices; a comparada inteira
+  const tela = T.paTextosBase('o senhor', ID, { 'antropometria/massa_corporal': 80, 'perimetria/cintura': 88.5, 'indices/imc': 25.25,
+    'rikli_jones/sentar_alcancar_d': -2.5 }, { 'antropometria/massa_corporal': 82, 'perimetria/medida_livre': 11 })
+  assert.strictEqual(T.paPdfTextosBaseAtual(cur, prev, 'o senhor', ID), tela)
+  assert.strictEqual(T.paPdfTextosBaseAtual(cur, null, null, null), T.paTextosBase('você', '', { 'antropometria/massa_corporal': 80,
+    'perimetria/cintura': 88.5, 'indices/imc': 25.25, 'rikli_jones/sentar_alcancar_d': -2.5 }, null))
+  const sp = b => ({ textos: { resumo_titulo: 'Texto ficticio' }, textosBase: b })
+  assert.strictEqual(T.paPdfTextosDesatualizados(sp(tela), tela), false)                                      // mesma base
+  assert.strictEqual(T.paPdfTextosDesatualizados(sp(tela), T.paPdfTextosBaseAtual(cur, prev, 'a senhora', ID)), true)   // outro tratamento
+  assert.strictEqual(T.paPdfTextosDesatualizados(sp(tela), T.paPdfTextosBaseAtual(cur.map(m => m.key === 'cintura' ? { ...m, value: 87 } : m), prev, 'o senhor', ID)), true)
+  assert.strictEqual(T.paPdfTextosDesatualizados({ textos: {}, textosBase: tela }, 'outra'), false)         // sem textos: nao pergunta
+  assert.strictEqual(T.paPdfTextosDesatualizados({ textos: { resumo_titulo: '  ' }, textosBase: tela }, 'outra'), false)
+  assert.strictEqual(T.paPdfTextosDesatualizados({ textos: { resumo_titulo: 'x' }, textosBase: null }, 'outra'), false)
+  assert.strictEqual(T.paPdfTextosDesatualizados(null, 'outra'), false)
+  assert.strictEqual(T.PA_PDF_AVISO_TEXTOS, 'Os textos do relatório foram gerados com outros números ou outro tratamento. Gerar o PDF mesmo assim?') })
 
 t('2c nome do arquivo sem caracteres proibidos', () => {
   assert.strictEqual(T.paPdfFileTitle('Aluno/Fict:icio', '2026-11-20'), 'Avaliacao fisica - Aluno-Fict-icio - 20-11-2026')

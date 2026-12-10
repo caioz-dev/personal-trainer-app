@@ -15685,6 +15685,28 @@ function paPdfFileTitle(aluno, data) {
   return `Avaliacao fisica - ${aluno || 'Aluno'} - ${data ? fmtDate(data) : ''}`
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').replace(/[\s-]+$/, '').trim().slice(0, 100)
 }
+// Aviso do "Relatório PDF": a assinatura dos textos salvos (base) é refeita com as medidas
+// salvas, do mesmo jeito que a tela "Dados" faz (medidas do catálogo + índices; a comparada inteira).
+// curRows / prevRows: linhas { grp, key, value } do banco; prevRows null sem comparação.
+function paPdfTextosBaseAtual(curRows, prevRows, tratamento, compararCom) {
+  const vals = (rows, soCatalogo) => {
+    const o = {}
+    for (const m of rows || []) {
+      const v = m.value == null ? null : Number(m.value)
+      if (v == null || !Number.isFinite(v)) continue
+      if (soCatalogo && m.grp !== 'indices' && !PA_CATALOG.some(c => c.grp === m.grp && c.key === m.key)) continue
+      o[m.grp + '/' + m.key] = v
+    }
+    return o
+  }
+  return paTextosBase(tratamento || PA_TRATAMENTO_PADRAO, compararCom || '', vals(curRows, true), prevRows ? vals(prevRows, false) : null)
+}
+// true = há texto salvo, com assinatura, e ela não bate com a de agora (pergunta antes de gerar).
+function paPdfTextosDesatualizados(sp, baseAtual) {
+  const temTexto = Object.values(sp?.textos || {}).some(v => String(v || '').trim())
+  return !!(temTexto && sp?.textosBase && sp.textosBase !== baseAtual)
+}
+const PA_PDF_AVISO_TEXTOS = 'Os textos do relatório foram gerados com outros números ou outro tratamento. Gerar o PDF mesmo assim?'
 // @@pa-pdf-pure:end
 
 // @@wi-parse-pure:begin
@@ -20332,7 +20354,7 @@ async function _apdfVals(id, sex, age) {
   // Índices: os salvos valem; os que faltarem são calculados como na tela "Dados".
   const calc = paCalcIndices(vals, { sex, age }).values
   for (const [k, v] of Object.entries(calc)) if (vals['indices/' + k] == null) vals['indices/' + k] = v
-  return { vals, refs, n: (data || []).length }
+  return { vals, refs, n: (data || []).length, rows: data || [] }
 }
 
 function _apdfImgs() {
@@ -20393,7 +20415,11 @@ async function exportAssessmentPdf(id) {
     const sp = paReportSplit(rRes.data)
     const cmp = paCompararOpcoes(_paList, a, sp.compararCom)
     const alvo = _isUuid(cmp.valor) ? _paList.find(x => x.id === cmp.valor) : null
-    const prev = alvo ? (await _apdfVals(alvo.id, alvo.sex, alvo.age_at_assessment)).vals : null
+    const prevRes = alvo ? await _apdfVals(alvo.id, alvo.sex, alvo.age_at_assessment) : null
+    const prev = prevRes ? prevRes.vals : null
+    // Textos salvos com outros números ou outro tratamento: pergunta antes (Cancelar não gera).
+    const baseAtual = paPdfTextosBaseAtual(cur.rows, prevRes ? prevRes.rows : null, sp.tratamento, cmp.valor)
+    if (paPdfTextosDesatualizados(sp, baseAtual) && !confirm(PA_PDF_AVISO_TEXTOS)) return
     const aluno = studentNameOf(a.student_id)
     const model = paPdfModel({ aluno: aluno === 'Aluno' ? '' : aluno, a, cur: cur.vals, refs: cur.refs, prev,
       prevDate: alvo?.assessed_at || null, sp })
