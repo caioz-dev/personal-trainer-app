@@ -2798,6 +2798,16 @@
     @font-face { font-family: 'INFIT Inter'; font-weight: 400; font-style: normal; font-display: block; src: url('assets/fonts/inter-latin-400-normal.woff2') format('woff2'); }
     @font-face { font-family: 'INFIT Inter'; font-weight: 500; font-style: normal; font-display: block; src: url('assets/fonts/inter-latin-500-normal.woff2') format('woff2'); }
     @font-face { font-family: 'INFIT Inter'; font-weight: 600; font-style: normal; font-display: block; src: url('assets/fonts/inter-latin-600-normal.woff2') format('woff2'); }
+    .pa-fotos-form { display: grid; gap: .75rem; padding: .85rem; margin-bottom: 1rem; border-radius: .75rem;
+                     background: rgba(127,127,127,.06); border: 1px solid rgba(127,127,127,.18); }
+    .pa-foto-aut { display: flex; align-items: center; gap: .5rem; font-size: .88rem; font-weight: 600; cursor: pointer; }
+    .pa-foto-aut input { width: 1.1rem; height: 1.1rem; }
+    .pa-fotos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
+    .pa-foto-card { display: flex; flex-direction: column; gap: .4rem; }
+    .pa-foto-card img, .pa-foto-vazia { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: .6rem; background: rgba(127,127,127,.12); }
+    .pa-foto-vazia { display: flex; align-items: center; justify-content: center; font-size: .78rem; color: var(--text-secondary); }
+    .pa-foto-legenda { display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--text-secondary); }
+    .pa-foto-legenda strong { color: var(--text-primary); }
     #apdf-root { position: fixed; left: -10000px; top: 0; width: 210mm; visibility: hidden; pointer-events: none;
                  --infit-azul: #1B4F9B; --infit-verde: #0D8C93; --infit-lima: #D2DF1E; --infit-laranja: #D9731F;
                  --infit-pessego: #F2D8BF; --infit-laranja-claro: #F0B17B; --infit-caixa: #EEF2F6;
@@ -2845,6 +2855,17 @@
     .apdf-lead { margin: 0 0 3mm; font: 800 26pt/1.15 'INFIT Montserrat', Arial, sans-serif; color: var(--apdf-preto); overflow-wrap: anywhere; }
     .apdf-intro { margin: 0; color: var(--apdf-cinza); overflow-wrap: anywhere; }
     .apdf-equip { width: 52mm; max-height: 40mm; object-fit: contain; justify-self: end; }
+    .apdf-fotos { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 5mm; height: 244mm; }
+    .apdf-foto-cel { display: flex; flex-direction: column; min-height: 0; border: .25mm solid var(--apdf-linha); border-radius: 2.5mm; padding: 3mm; }
+    .apdf-foto-cel .apdf-sub { margin: 0 0 2mm; }
+    .apdf-foto-par { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+    .apdf-foto-par.apdf-foto-um { grid-template-columns: 1fr; }
+    .apdf-foto-par figure { margin: 0; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .apdf-foto, .apdf-foto-vazia { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; border-radius: 1.5mm; }
+    .apdf-foto-vazia { background: var(--infit-caixa); }
+    .apdf-foto-vazia { display: flex; align-items: center; justify-content: center; font-size: 8pt; color: var(--apdf-cinza); }
+    .apdf-foto-par figcaption { flex: none; font-size: 7.5pt; line-height: 1.3; color: var(--apdf-cinza); text-align: center; margin-top: 1.5mm; }
+    .apdf-foto-par figcaption b { font-family: 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); }
     .apdf-sub { font: 700 10.5pt/1.3 'INFIT Montserrat', Arial, sans-serif; color: var(--infit-azul); margin: 0 0 2.5mm; }
     .apdf-caps { font-size: 8pt; letter-spacing: .14em; text-transform: uppercase; }
     .apdf-p { margin: 0 0 4mm; white-space: pre-line; overflow-wrap: anywhere; }
@@ -3849,6 +3870,19 @@
 </div>
 
 <!-- GUARDA DE DADOS: confirmação de expurgo (palavra digitada quando pedida) -->
+<!-- FOTOS DA AVALIAÇÃO (fase 3) -->
+<div id="pa-fotos-modal" class="routine-modal-overlay" style="display:none" onclick="if(event.target===this)closePaFotos()">
+  <div class="routine-modal-card" style="max-width:720px" role="dialog" aria-modal="true" aria-labelledby="pa-fotos-title">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.25rem">
+      <div style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em" id="pa-fotos-title">Fotos da avaliação</div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="closePaFotos()">Fechar</button>
+    </div>
+    <div id="pa-fotos-sub" class="tpl-item-meta" style="margin-bottom:.85rem"></div>
+    <div id="pa-fotos-form"></div>
+    <div id="pa-fotos-grid"></div>
+  </div>
+</div>
+
 <div id="ret-modal" class="routine-modal-overlay" style="display:none" onclick="if(event.target===this)closeRetModal()">
   <div class="routine-modal-card" style="max-width:440px" role="dialog" aria-modal="true" aria-labelledby="ret-modal-title">
     <div style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em;margin-bottom:.75rem" id="ret-modal-title">Apagar?</div>
@@ -13504,6 +13538,95 @@ function initUpdateCheck() {
 const PA_BUCKET    = 'physical-assessments'
 const PA_MAX_BYTES = 10 * 1024 * 1024
 
+// @@pa-fotos-pure:begin
+// Fase 3: fotos da avaliação física. Bucket privado assessment-photos, arquivo em
+// {personal}/{aluno}/{avaliação}/{foto}.jpg, linha em assessment_photos (limite de 8 por
+// avaliação, gravado pelo banco). A foto é reduzida no aparelho a 1600 px no lado maior e
+// salva de novo como JPEG (sem EXIF). Sem DOM e sem rede: testado em Node (tests/pa-fotos.test.js).
+const PA_FOTO_BUCKET      = 'assessment-photos'
+const PA_FOTO_MAX_PX      = 1600
+const PA_FOTO_QUALIDADES  = [0.82, 0.76, 0.7]          // tenta na ordem até caber em 3 MB
+const PA_FOTO_MAX_BYTES   = 3 * 1024 * 1024
+const PA_FOTO_MAX_ENTRADA = 40 * 1024 * 1024           // arquivo escolhido, antes de reduzir
+const PA_FOTO_MAX_POR     = 8
+const PA_FOTO_AUTORIZOU   = 'O aluno autorizou (termo em papel)'
+const PA_FOTO_POSES = [['frente', 'Frente'], ['lado_direito', 'Lado direito'], ['costas', 'Costas'],
+                       ['lado_esquerdo', 'Lado esquerdo'], ['outra', 'Outra']]
+const PA_FOTO_GRADE = ['frente', 'lado_direito', 'costas', 'lado_esquerdo']   // página do PDF (2×2)
+
+function paFotoPoseLabel(pose) {
+  const x = PA_FOTO_POSES.find(([k]) => k === pose)
+  return x ? x[1] : 'Foto'
+}
+
+// Tamanho final: lado maior até max, sem aumentar; inteiros >= 1. Medida inválida: null.
+function paFotoDims(w, h, max = PA_FOTO_MAX_PX) {
+  w = Math.floor(Number(w)); h = Math.floor(Number(h))
+  if (!(w > 0) || !(h > 0) || !(max > 0)) return null
+  const s = Math.min(1, max / Math.max(w, h))
+  return { w: Math.max(1, Math.min(max, Math.round(w * s))), h: Math.max(1, Math.min(max, Math.round(h * s))) }
+}
+
+// Caminho no bucket (o banco confere o mesmo padrão). Algum id inválido: null.
+function paFotoPath(personalId, studentId, assessmentId, fotoId) {
+  const ids = [personalId, studentId, assessmentId, fotoId]
+  return ids.every(_isUuid) ? ids.map(x => String(x).toLowerCase()).join('/') + '.jpg' : null
+}
+
+// Confere o arquivo escolhido antes de reduzir. null = ok; senão a mensagem.
+function paFotoCheckFile(file) {
+  if (!file) return 'Escolha a foto.'
+  const t = String(file.type || '').toLowerCase()
+  if (t ? !t.startsWith('image/') : !/\.(jpe?g|png|webp|heic|heif)$/i.test(String(file.name || ''))) return 'Escolha um arquivo de imagem.'
+  if (!file.size) return 'O arquivo está vazio.'
+  if (file.size > PA_FOTO_MAX_ENTRADA) return 'A imagem passa de 40 MB.'
+  return null
+}
+
+// JPEG com bloco EXIF (APP1 "Exif\0\0")? Lê os marcadores até o início da imagem.
+// true / false; null se não for JPEG.
+function paJpegTemExif(u8) {
+  if (!u8 || u8.length < 4 || u8[0] !== 0xFF || u8[1] !== 0xD8) return null
+  let i = 2
+  while (i + 4 <= u8.length) {
+    if (u8[i] !== 0xFF) return false
+    const m = u8[i + 1]
+    if (m === 0xFF) { i++; continue }                    // byte de preenchimento
+    if (m === 0xDA || m === 0xD9) return false           // começo da imagem / fim
+    const len = (u8[i + 2] << 8) | u8[i + 3]
+    if (len < 2) return false
+    if (m === 0xE1 && i + 10 <= u8.length && u8[i + 4] === 0x45 && u8[i + 5] === 0x78 && u8[i + 6] === 0x69
+        && u8[i + 7] === 0x66 && u8[i + 8] === 0 && u8[i + 9] === 0) return true
+    i += 2 + len
+  }
+  return false
+}
+
+// Lista do modal: na ordem da grade (outra no fim), a mais nova primeiro dentro da pose.
+function paFotosLista(fotos) {
+  const ordem = p => { const i = PA_FOTO_POSES.findIndex(([k]) => k === p); return i < 0 ? 99 : i }
+  return (fotos || []).filter(f => f && _isUuid(f.id))
+    .slice().sort((a, b) => ordem(a.pose) - ordem(b.pose) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .map(f => ({ id: f.id, pose: f.pose, titulo: paFotoPoseLabel(f.pose), data: String(f.created_at || '').slice(0, 10) || null,
+                 file_path: typeof f.file_path === 'string' ? f.file_path : '' }))
+}
+
+// Página "Registro fotográfico": para cada pose da grade, a foto mais nova da avaliação atual e
+// (com comparação) da comparada. Sem nenhuma foto atual na grade: null (sem página).
+function paFotosPdfModel(cur, prev, curData, prevData) {
+  const ult = (xs, pose) => (xs || []).filter(f => f && f.pose === pose && _isUuid(f.id))
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0] || null
+  const celulas = PA_FOTO_GRADE.map(pose => {
+    const c = ult(cur, pose), pv = prevData ? ult(prev, pose) : null
+    return { pose, titulo: paFotoPoseLabel(pose),
+             anterior: pv ? { id: pv.id, data: prevData } : null,
+             atual: c ? { id: c.id, data: curData || null } : null }
+  })
+  if (!celulas.some(c => c.atual)) return null
+  return { celulas, comPrev: celulas.some(c => c.anterior) }
+}
+// @@pa-fotos-pure:end
+
 // A RLS também responde 42501 ("violates row-level security"): só ela vira "sem vínculo";
 // 42501 sem RLS (falta de privilégio, ex.: coluna não liberada) é "sem permissão".
 function _paErrMsg(error) {
@@ -13554,6 +13677,7 @@ function _renderPaItem(a) {
       </div>
       <div class="tpl-item-actions">${pdfBtns}
         <button class="btn btn-outline btn-sm" title="Ver e editar os dados salvos" onclick="openAssessmentData('${a.id}')">Dados</button>${openBtn}${exam ? '' : `
+        <button class="btn btn-outline btn-sm" title="Fotos da avaliação" onclick="openPaFotos('${a.id}')">${icon('camera')} Fotos${a._fotos ? ` (${a._fotos})` : ''}</button>
         <button class="btn btn-outline btn-sm" title="Gerar o relatório em PDF (marca INFIT)" onclick="exportAssessmentPdf('${a.id}')">${icon('file-down')} Relatório PDF</button>`}
         ${pubBtn}
         <button class="btn btn-outline btn-sm" title="${exam ? 'Editar título e data' : 'Editar título, data, sexo, idade, objetivo e avaliador'}" onclick="openPaModal('${a.id}')">${icon('pencil')}</button>
@@ -13574,6 +13698,7 @@ async function renderSheetAssessments(studentId) {
         <button class="btn btn-outline btn-sm" title="Comparar 2 ou mais avaliações físicas" onclick="openPaCompare()">${icon('arrow-up-down')} Comparar</button>
         <button class="btn btn-outline btn-sm" title="Registrar avaliação física sem PDF" onclick="openPaModal(null, 'manual')">${icon('notebook-pen')} Nova avaliação manual</button>
         <button class="btn btn-primary btn-sm" onclick="openPaModal()">${icon('plus')} Enviar PDF</button>
+        <button class="btn btn-sm btn-ghost-danger" title="Apagar todas as fotos de avaliação deste aluno" onclick="askDeleteStudentPhotos('${studentId}')">${icon('camera')} Apagar fotos</button>
         <button class="btn btn-sm btn-ghost-danger" title="Apagar todas as avaliações e exames deste aluno, a pedido dele" onclick="askPurgeStudentData('${studentId}')">${icon('trash-2')} Apagar a pedido do aluno</button>
       </div>
     </div>`
@@ -13596,20 +13721,279 @@ async function renderSheetAssessments(studentId) {
   // Dados já lidos do PDF (fase 2): só para mostrar na lista; se a leitura falhar, fica sem o selo.
   if (_paList.length) {
     const ids = _paList.map(a => a.id)
-    const [mRes, rRes] = await Promise.all([
+    const [mRes, rRes, fRes] = await Promise.all([
       sb.from('assessment_measurements').select('assessment_id').in('assessment_id', ids),
       sb.from('assessment_reports').select('assessment_id').in('assessment_id', ids),
+      sb.from('assessment_photos').select('assessment_id').in('assessment_id', ids),
     ])
     if (document.getElementById('sheet-assessments') !== still || still.dataset.studentId !== studentId) return
     for (const a of _paList) {
       a._savedCount = (mRes.data || []).filter(m => m.assessment_id === a.id).length
       a._hasReport  = (rRes.data || []).some(r => r.assessment_id === a.id)
+      a._fotos      = (fRes.data || []).filter(f => f.assessment_id === a.id).length
     }
   }
   still.innerHTML = head + (_paList.length
     ? `<div style="display:flex;flex-direction:column;gap:.5rem">${_paList.map(_renderPaItem).join('')}</div>`
     : '<div class="tpl-empty-folder">Nenhuma avaliação enviada.</div>')
   if (_evoBox(studentId)?.dataset.open === '1') loadSheetEvolution(studentId)
+}
+
+// ── Fotos da avaliação (fase 3) ──
+// Personal: envia (com a caixa do termo marcada), vê e apaga. Aluno: só vê, e só de avaliação
+// publicada (a RLS entrega só essas). As imagens vêm pelo download do Storage e entram como blob:
+// nenhum link assinado fica na tela. Os blobs saem ao fechar.
+let _paFotos = null, _paFotoBusy = false
+
+function _paFotoErr(error) {
+  if (error?.code === '22023') return /limite/i.test(error.message || '') ? `Limite de ${PA_FOTO_MAX_POR} fotos por avaliação.` : 'Esta avaliação não aceita fotos.'
+  if (error?.code === '23502') return 'Marque "' + PA_FOTO_AUTORIZOU + '".'
+  if (/exceeded the maximum allowed size|payload too large/i.test(error?.message || '')) return 'A foto passa de 3 MB.'
+  if (/mime type|invalid_mime_type/i.test(error?.message || '')) return 'Só JPEG é aceito.'
+  return _paErrMsg(error)
+}
+
+// Lê a imagem (com a rotação da câmera), reduz e salva de novo como JPEG. O canvas não leva
+// EXIF; ainda assim confere. Devolve { blob, w, h } ou lança Error com a mensagem para a tela.
+async function _paFotoComprimir(file) {
+  let src = null, url = null
+  try {
+    try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }) } catch { src = null }
+    if (!src) {
+      url = URL.createObjectURL(file)
+      src = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url })
+    }
+  } catch {
+    if (url) URL.revokeObjectURL(url)
+    throw new Error('Não foi possível abrir esta imagem (no iPhone, prefira JPEG em "Mais compatível").')
+  }
+  try {
+    const d = paFotoDims(src.width || src.naturalWidth, src.height || src.naturalHeight)
+    if (!d) throw new Error('Imagem sem tamanho válido.')
+    const c = document.createElement('canvas')
+    c.width = d.w; c.height = d.h
+    const g = c.getContext('2d')
+    g.fillStyle = '#fff'; g.fillRect(0, 0, d.w, d.h)
+    g.drawImage(src, 0, 0, d.w, d.h)
+    for (const q of PA_FOTO_QUALIDADES) {
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q))
+      if (!blob) break
+      if (blob.size > PA_FOTO_MAX_BYTES) continue
+      const head = new Uint8Array(await blob.slice(0, 65536).arrayBuffer())
+      if (paJpegTemExif(head) !== false) throw new Error('A foto reduzida não saiu como JPEG limpo. Tente outra imagem.')
+      return { blob, w: d.w, h: d.h }
+    }
+    throw new Error('Mesmo reduzida, a foto passa de 3 MB. Tente outra imagem.')
+  } finally {
+    try { src?.close?.() } catch {}
+    if (url) URL.revokeObjectURL(url)
+  }
+}
+
+function _paFotosLimparUrls() {
+  for (const u of Object.values(_paFotos?.urls || {})) { try { URL.revokeObjectURL(u) } catch {} }
+  if (_paFotos) _paFotos.urls = {}
+}
+
+function closePaFotos() {
+  _paFotosLimparUrls()
+  _paFotos = null
+  const m = document.getElementById('pa-fotos-modal')
+  if (m) m.style.display = 'none'
+  document.getElementById('pa-fotos-grid').innerHTML = ''
+  document.getElementById('pa-fotos-form').innerHTML = ''
+}
+
+function openPaFotos(id) {
+  if (!_isUuid(id) || profile?.role !== 'personal') return
+  const a = _paList.find(x => x.id === id && x.kind === 'fisica')
+  if (!a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
+  _paFotosAbrir(a, true)
+}
+
+function openMyPaFotos(id) {
+  if (!_isUuid(id) || profile?.role !== 'student') return
+  const a = _paList.find(x => x.id === id && x.kind === 'fisica' && x.published_at != null)
+  if (!a) { toast('Avaliação não encontrada. Abra a tela de novo.', 'error'); return }
+  _paFotosAbrir(a, false)
+}
+
+function _paFotosAbrir(a, personal) {
+  _paFotosLimparUrls()
+  _paFotos = { assessmentId: a.id, studentId: a.student_id, personal, fotos: [], urls: {} }
+  document.getElementById('pa-fotos-sub').textContent = `${a.title} · ${fmtDate(a.assessed_at)}`
+  const poses = PA_FOTO_POSES.map(([k, l]) => `<option value="${k}">${escHtml(l)}</option>`).join('')
+  document.getElementById('pa-fotos-form').innerHTML = !personal ? '' : `
+    <div class="pa-fotos-form">
+      <div class="form-group" style="margin:0"><label for="pa-foto-pose">Pose</label>
+        <select id="pa-foto-pose" class="form-control">${poses}</select></div>
+      <div class="form-group" style="margin:0"><label for="pa-foto-file">Foto</label>
+        <input id="pa-foto-file" type="file" accept="image/*" class="form-control"></div>
+      <label class="pa-foto-aut"><input type="checkbox" id="pa-foto-aut" onchange="_paFotoAutChange()"> ${escHtml(PA_FOTO_AUTORIZOU)}</label>
+      <div style="display:flex;justify-content:flex-end"><button type="button" id="pa-foto-btn" class="btn btn-primary btn-sm" disabled onclick="sendPaFoto()">${icon('plus')} Enviar foto</button></div>
+      <div class="tpl-item-meta">A foto é reduzida para no máximo ${PA_FOTO_MAX_PX} px e salva sem os dados da câmera e de localização (EXIF). Até ${PA_FOTO_MAX_POR} por avaliação. Marque a caixa a cada envio.</div>
+    </div>`
+  document.getElementById('pa-fotos-grid').innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
+  document.getElementById('pa-fotos-modal').style.display = 'flex'
+  _paFotosCarregar()
+}
+
+function _paFotoAutChange() {
+  const b = document.getElementById('pa-foto-btn')
+  if (b) b.disabled = !document.getElementById('pa-foto-aut')?.checked || _paFotoBusy
+}
+
+async function _paFotosCarregar() {
+  const st = _paFotos
+  if (!st) return
+  const { data, error } = await sb.from('assessment_photos').select('id, pose, file_path, created_at')
+    .eq('assessment_id', st.assessmentId)
+  if (_paFotos !== st) return
+  const grid = document.getElementById('pa-fotos-grid')
+  if (error) { grid.innerHTML = '<div class="tpl-empty-folder">Não foi possível carregar as fotos.</div>'; return }
+  st.fotos = paFotosLista(data)
+  _paFotosRender()
+  for (const f of st.fotos) {
+    if (!f.file_path) continue
+    const { data: blob, error: dErr } = await sb.storage.from(PA_FOTO_BUCKET).download(f.file_path)
+    if (_paFotos !== st) return
+    const img = document.getElementById('pa-foto-img-' + f.id)
+    if (dErr || !blob) { if (img) img.outerHTML = '<div class="pa-foto-vazia">Imagem indisponível</div>'; continue }
+    st.urls[f.id] = URL.createObjectURL(blob)
+    if (img) img.src = st.urls[f.id]
+  }
+}
+
+function _paFotosRender() {
+  const st = _paFotos, grid = document.getElementById('pa-fotos-grid')
+  if (!st || !grid) return
+  if (!st.fotos.length) {
+    grid.innerHTML = '<div class="tpl-empty-folder">Nenhuma foto nesta avaliação.</div>'
+    return
+  }
+  grid.innerHTML = `<div class="pa-fotos-grid">${st.fotos.map(f => `
+    <div class="pa-foto-card">
+      <img id="pa-foto-img-${f.id}" alt="${escHtml(f.titulo)}" ${st.urls[f.id] ? `src="${st.urls[f.id]}"` : ''}>
+      <div class="pa-foto-legenda"><strong>${escHtml(f.titulo)}</strong>${f.data ? `<span>${escHtml(fmtDate(f.data))}</span>` : ''}</div>
+      ${st.personal ? `<button type="button" class="btn btn-sm btn-ghost-danger" title="Apagar esta foto" onclick="deletePaFoto('${f.id}')">${icon('trash-2')} Apagar</button>` : ''}
+    </div>`).join('')}</div>`
+}
+
+async function sendPaFoto() {
+  const st = _paFotos
+  if (!st?.personal || _paFotoBusy || profile?.role !== 'personal') return
+  const aut = document.getElementById('pa-foto-aut')
+  if (!aut?.checked) { toast(`Marque "${PA_FOTO_AUTORIZOU}" para enviar.`, 'error'); return }
+  const pose = document.getElementById('pa-foto-pose')?.value
+  if (!PA_FOTO_POSES.some(([k]) => k === pose)) { toast('Escolha a pose.', 'error'); return }
+  const input = document.getElementById('pa-foto-file'), file = input?.files?.[0]
+  const err = paFotoCheckFile(file)
+  if (err) { toast(err, 'error'); return }
+  if (st.fotos.length >= PA_FOTO_MAX_POR) { toast(`Limite de ${PA_FOTO_MAX_POR} fotos por avaliação.`, 'error'); return }
+  const btn = document.getElementById('pa-foto-btn')
+  _paFotoBusy = true
+  if (btn) { btn.disabled = true; btn.textContent = 'Enviando…' }
+  try {
+    let c
+    try { c = await _paFotoComprimir(file) } catch (e) { toast(e.message || 'Não foi possível preparar a foto.', 'error'); return }
+    const id = crypto.randomUUID()
+    const path = paFotoPath(me.id, st.studentId, st.assessmentId, id)
+    if (!path) { toast('Avaliação sem aluno válido.', 'error'); return }
+    // Primeiro a linha (o Storage só aceita arquivo com linha), depois o arquivo.
+    const { error } = await sb.from('assessment_photos').insert({ id, assessment_id: st.assessmentId, pose, file_path: path,
+      width_px: c.w, height_px: c.h, bytes: c.blob.size, autorizado_em: new Date().toISOString() })
+    if (error) { toast('Não foi possível salvar a foto: ' + _paFotoErr(error), 'error'); return }
+    const { error: upErr } = await sb.storage.from(PA_FOTO_BUCKET).upload(path, c.blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '0' })
+    if (upErr) {
+      await sb.from('assessment_photos').delete().eq('id', id).eq('personal_id', me.id)
+      toast('Não foi possível enviar a foto: ' + _paFotoErr(upErr), 'error')
+      return
+    }
+    toast('Foto enviada.', 'success')
+    if (input) input.value = ''
+    if (aut) aut.checked = false
+    if (_paFotos === st) await _paFotosCarregar()
+    renderSheetAssessments(st.studentId)
+  } finally {
+    _paFotoBusy = false
+    if (btn) { btn.textContent = ''; btn.innerHTML = `${icon('plus')} Enviar foto` }
+    _paFotoAutChange()
+  }
+}
+
+async function deletePaFoto(id) {
+  const st = _paFotos
+  if (!st?.personal || !_isUuid(id) || _paFotoBusy) return
+  const f = st.fotos.find(x => x.id === id)
+  if (!f || !confirm(`Apagar a foto "${f.titulo}"? Não dá para desfazer.`)) return
+  _paFotoBusy = true
+  try {
+    const { data, error } = await sb.from('assessment_photos').delete().eq('id', id).eq('personal_id', me.id).select('file_path')
+    if (error) { toast('Não foi possível apagar a foto: ' + _paFotoErr(error), 'error'); return }
+    if (!data?.length) { toast('Foto não encontrada (talvez já apagada).', 'error'); return }
+    const r = await _storageRemoverPorBucket(data.map(x => ({ file_path: x.file_path, reason: 'foto_solta' })))
+    toast(r.falhas ? 'Foto apagada; o arquivo não saiu do armazenamento e fica em "Fotos soltas" na Guarda de dados.' : 'Foto apagada.', r.falhas ? 'info' : 'success')
+    if (_paFotos === st) await _paFotosCarregar()
+    renderSheetAssessments(st.studentId)
+  } finally {
+    _paFotoBusy = false
+  }
+}
+
+// Caminhos das fotos (do personal logado) de uma avaliação ou de um aluno, para apagar os
+// arquivos depois de a linha sair. Falha de leitura: [] (o que sobrar vira "Fotos soltas").
+async function _paFotoPaths({ assessmentId, studentId }) {
+  if (!_isUuid(me?.id) || (!_isUuid(assessmentId) && !_isUuid(studentId))) return []
+  let q = sb.from('assessment_photos').select('file_path').eq('personal_id', me.id)
+  q = _isUuid(assessmentId) ? q.eq('assessment_id', assessmentId) : q.eq('student_id', studentId)
+  const { data, error } = await q
+  return error ? [] : (data || []).map(x => x.file_path).filter(p => typeof p === 'string' && p)
+}
+
+// Apaga arquivos do Storage, cada um no bucket de purge_files.bucket (lido agora); sem linha
+// lá, pelo motivo do item (retBucketFor). itens: [{ file_path, reason }]. { ok, falhas }.
+async function _storageRemoverPorBucket(itens) {
+  const lista = (itens || []).filter(i => typeof i?.file_path === 'string' && i.file_path)
+  if (!lista.length) return { ok: 0, falhas: 0 }
+  const paths = [...new Set(lista.map(i => i.file_path))], reg = {}
+  for (let i = 0; i < paths.length; i += 100) {
+    const { data } = await sb.from('purge_files').select('file_path, bucket').in('file_path', paths.slice(i, i + 100))
+    for (const r of data || []) reg[r.file_path] = r.bucket
+  }
+  const { grupos, ignorados } = retArquivosPorBucket(lista.map(i => i.file_path in reg ? { ...i, bucket: reg[i.file_path] } : i))
+  let ok = 0, falhas = ignorados
+  for (const [b, ps] of Object.entries(grupos)) {
+    for (let i = 0; i < ps.length; i += 100) {
+      const part = ps.slice(i, i + 100)
+      const { data, error } = await sb.storage.from(b).remove(part)
+      const n = error ? 0 : Math.min(part.length, retRemovedCount(data))
+      ok += n; falhas += part.length - n
+    }
+  }
+  return { ok, falhas }
+}
+
+// Ficha: apagar todas as fotos do aluno com este personal (digitando o nome do aluno).
+function askDeleteStudentPhotos(studentId) {
+  if (!_isUuid(studentId) || profile?.role !== 'personal') return
+  const name = (studentNameOf(studentId) || '').trim() || RET_CONFIRM_WORD
+  _retOpenModal({
+    title: 'Apagar todas as fotos do aluno?',
+    body: `Apaga todas as fotos de avaliação de ${name} enviadas por você. As avaliações e os valores ficam. Não dá para desfazer.`,
+    word: name,
+    button: 'Apagar fotos',
+    action: async () => {
+      const { data, error } = await sb.from('assessment_photos').delete()
+        .eq('student_id', studentId).eq('personal_id', me.id).select('file_path')
+      if (error) { toast('Não foi possível apagar as fotos: ' + _paFotoErr(error), 'error'); return }
+      const n = data?.length || 0
+      if (!n) { toast('Nenhuma foto deste aluno para apagar.', 'info'); return }
+      const r = await _storageRemoverPorBucket(data.map(x => ({ file_path: x.file_path, reason: 'foto_solta' })))
+      toast(`${n} ${n === 1 ? 'foto apagada' : 'fotos apagadas'}` + (r.falhas ? `; ${r.falhas} arquivo${r.falhas === 1 ? '' : 's'} ficou em "Fotos soltas" na Guarda de dados.` : '.'),
+        r.falhas ? 'info' : 'success')
+      renderSheetAssessments(studentId)
+    },
+  })
 }
 
 // Publicar / despublicar (fase 1): só a coluna published_at (UPDATE por coluna no banco;
@@ -13893,10 +14277,11 @@ async function deletePhysicalAssessment(id) {
   const a = _paList.find(x => x.id === id)
   if (!a) { toast('Avaliação não encontrada. Recarregue a ficha.', 'error'); return }
   const hasFile = paItemFlags(a).hasFile
-  if (!confirm(`Apagar ${a.kind === 'exame_sangue' ? 'o exame' : 'a avaliação'} "${a.title}" de ${fmtDate(a.assessed_at)}? ${hasFile ? 'O PDF e os dados serão apagados' : 'Os dados serão apagados'} e isso não pode ser desfeito.`)) return
+  if (!confirm(`Apagar ${a.kind === 'exame_sangue' ? 'o exame' : 'a avaliação'} "${a.title}" de ${fmtDate(a.assessed_at)}? ${hasFile ? 'O PDF e os dados serão apagados' : 'Os dados serão apagados'}${a._fotos ? `, com ${a._fotos === 1 ? 'a foto' : `as ${a._fotos} fotos`},` : ''} e isso não pode ser desfeito.`)) return
 
   _paBusy = true
   try {
+    const fotos = await _paFotoPaths({ assessmentId: a.id })   // saem com a linha (cascata); os arquivos, depois
     // Avaliação manual não tem arquivo no bucket.
     if (hasFile) {
       const { error: rmErr } = await sb.storage.from(PA_BUCKET).remove([a.file_path])
@@ -13906,7 +14291,8 @@ async function deletePhysicalAssessment(id) {
       .eq('id', a.id).eq('personal_id', me.id).select('id')
     if (error) { toast((hasFile ? 'O PDF foi apagado, mas o registro não: ' : 'Erro ao apagar a avaliação: ') + _paErrMsg(error), 'error'); return }
     if (!data?.length) { toast('Avaliação não encontrada ou sem vínculo ativo com o aluno.', 'error'); return }
-    toast('Avaliação apagada.', 'success')
+    const rf = await _storageRemoverPorBucket(fotos.map(p => ({ file_path: p, reason: 'foto_solta' })))
+    toast(rf.falhas ? `Avaliação apagada; ${rf.falhas} foto${rf.falhas === 1 ? '' : 's'} ficou em "Fotos soltas" na Guarda de dados.` : 'Avaliação apagada.', rf.falhas ? 'info' : 'success')
   } finally {
     _paBusy = false
     renderSheetAssessments(a.student_id)
@@ -15374,6 +15760,9 @@ function paPdfSections(m) {
     ...ps.map((s, i) => ({ t: 'parecer', titulo: i ? '' : 'Parecer do avaliador', texto: s.texto, fimPar: s.fimPar, primeiro: !i, ultimo: i === ps.length - 1 })),
     ...(f.metas.length || prep.itens.length ? [{ t: 'duas', metas: f.metas.map(x => ({ medida: x.medida, alvo: x.alvo })), preparo: prep }] : []),
   ]
+  // Fase 3c: "Registro fotográfico" numa página só (grade 2×2; anterior | atual com comparação).
+  if (m.fotos && Array.isArray(m.fotos.celulas) && m.fotos.celulas.some(c => c.atual))
+    out.push({ id: 'fotos', titulo: 'Registro fotográfico', blocks: [{ t: 'fotos', celulas: m.fotos.celulas, comPrev: !!m.fotos.comPrev }] })
   out.push({ id: 'fechamento', titulo: PA_PDF_CABECALHOS.fechamento, anexar: !fb.length, blocks: [
     ...(fb.length ? [abre('fechamento'), ...fb] : []),
     ...(metodos.length ? [{ t: 'metodos', texto: 'Métodos: ' + metodos.join(' · ') + '.' }] : []),
@@ -15426,6 +15815,7 @@ function paPdfBlockH(b) {
     case 'metodos': return L(b.texto, 130) * 4.2 + 5
     case 'tabela': return (b.titulo ? 7 : 0) + 8 + linhas(b.rows) + 4
     case 'assinatura': return 32
+    case 'fotos': return G.corpo - 2
   }
   return 10
 }
@@ -15681,6 +16071,13 @@ function _paPdfBlockHtml(b) {
     case 'tabela': return `${b.titulo ? `<div class="apdf-sub">${e(b.titulo)}</div>` : ''}<table class="apdf-tab"><thead><tr>${
       b.cols.map((c, i) => `<th${b.num[i] ? ' class="apdf-num"' : ''}>${e(c)}</th>`).join('')}</tr></thead><tbody>${
       b.rows.map(r => `<tr>${r.map((c, i) => `<td class="${b.num[i] ? 'apdf-num ' : ''}${e(c.cls || '')}">${c.selo ? _paPdfSeloHtml(c.selo) : e(c.txt)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    case 'fotos': {
+      const fig = (f, rot) => f
+        ? `<figure><img class="apdf-foto" data-foto="${e(f.id)}" alt=""><figcaption>${rot ? `<b>${e(rot)}</b> · ` : ''}${e(f.data ? fmtDate(f.data) : '')}</figcaption></figure>`
+        : `<figure><div class="apdf-foto-vazia">Sem foto</div><figcaption>${rot ? `<b>${e(rot)}</b>` : ''}</figcaption></figure>`
+      return `<div class="apdf-fotos">${b.celulas.map(c => `<div class="apdf-foto-cel"><div class="apdf-sub">${e(c.titulo)}</div>`
+        + `<div class="apdf-foto-par${b.comPrev ? '' : ' apdf-foto-um'}">${b.comPrev ? fig(c.anterior, 'Anterior') + fig(c.atual, 'Atual') : fig(c.atual, '')}</div></div>`).join('')}</div>`
+    }
     case 'assinatura': {
       const nome = String(b.nome || '').trim()
       const info = [b.titulo, b.registro].map(x => String(x || '').trim()).filter(Boolean).join(' · ')
@@ -15720,10 +16117,10 @@ function _paPdfCapaHtml(c, imgs) {
 }
 
 // Páginas -> HTML. ctx: { imgs: { logo, dobras, bio, perimetria: src só se carregou }, aluno, data,
-// prevData, compactos: [ids de seção com fonte menor] }. Capa sem rodapé; nas demais, cabeçalho
+// prevData, compactos: [ids de seção com fonte menor], fotos: { idFoto: src (blob:) } }. Capa sem rodapé; nas demais, cabeçalho
 // "SEÇÃO" + "Nome · dd/mm → dd/mm/aaaa" e rodapé com a assinatura e "INFIT · n/N".
 function paPdfHtml(pages, ctx = {}) {
-  const imgs = ctx.imgs || {}, comp = ctx.compactos || [], e = escHtml
+  const imgs = ctx.imgs || {}, comp = ctx.compactos || [], fotos = ctx.fotos || {}, e = escHtml
   const datas = ctx.prevData && ctx.data ? `${fmtDate(ctx.prevData).slice(0, 5)} → ${fmtDate(ctx.data)}` : ctx.data ? fmtDate(ctx.data) : ''
   const meta = [ctx.aluno, datas].filter(Boolean).join(' · ')
   const A = PA_PDF_ASSINATURA
@@ -15733,6 +16130,7 @@ function paPdfHtml(pages, ctx = {}) {
     const foot = `<footer class="apdf-foot"><span>${e(ass)}</span><b>${e(PA_PDF_MARCA.nome)} · ${p.n}/${p.total}</b></footer>`
     const corpo = p.blocks.map(_paPdfBlockHtml).join('')
       .replace(/<img class="apdf-equip" data-img="(\w+)" alt="">/g, (_, k) => imgs[k] ? `<img class="apdf-equip" src="${e(imgs[k])}" alt="">` : '')
+      .replace(/<img class="apdf-foto" data-foto="([0-9a-f-]{36})" alt="">/g, (_, k) => fotos[k] ? `<img class="apdf-foto" src="${e(fotos[k])}" alt="">` : '<div class="apdf-foto-vazia">Foto indisponível</div>')
     return `<section class="apdf-page${comp.includes(p.sec) ? ' apdf-compacto' : ''}" data-sec="${e(p.sec)}">`
       + `<header class="apdf-head"><h2 class="apdf-h">${e(p.titulo)}</h2><span class="apdf-meta">${e(meta)}</span></header>`
       + `<div class="apdf-body">${corpo}</div>${foot}</section>`
@@ -18471,15 +18869,17 @@ async function renderMyAssessments(gen) {
   if (list.length) {
     const ids = list.map(a => a.id)
     const pids = [...new Set(list.map(a => a.personal_id).filter(_isUuid))]
-    const [mRes, rRes, pRes] = await Promise.all([
+    const [mRes, rRes, pRes, fRes] = await Promise.all([
       sb.from('assessment_measurements').select('assessment_id').in('assessment_id', ids),
       sb.from('assessment_reports').select('assessment_id').in('assessment_id', ids),
       pids.length > 1 ? sb.from('profiles').select('id, name').in('id', pids) : Promise.resolve({ data: [] }),
+      sb.from('assessment_photos').select('assessment_id').in('assessment_id', ids),
     ])
     if (gen !== navGen) return
     for (const a of list) {
       a._savedCount = (mRes.data || []).filter(m => m.assessment_id === a.id).length
       a._hasReport  = (rRes.data || []).some(r => r.assessment_id === a.id)
+      a._fotos      = (fRes.data || []).filter(f => f.assessment_id === a.id).length   // a RLS só entrega as de publicadas
     }
     for (const p of pRes.data || []) if (_isUuid(p.id)) _myPaPersonals[p.id] = p.name || ''
   }
@@ -18495,6 +18895,7 @@ async function renderMyAssessments(gen) {
         </div>
         <div class="tpl-item-actions">
           ${v.hasData ? `<button class="btn btn-outline btn-sm" title="Ver os dados salvos" onclick="openMyAssessmentData('${a.id}')">Dados</button>` : ''}
+          ${a.kind === 'fisica' && a.published_at != null && a._fotos ? `<button class="btn btn-outline btn-sm" title="Ver as fotos da avaliação" onclick="openMyPaFotos('${a.id}')">${icon('camera')} Fotos (${a._fotos})</button>` : ''}
           ${v.pdf ? `<button class="btn btn-outline btn-sm" title="Baixar o relatório em PDF" onclick="exportMyAssessmentPdf('${a.id}')">${icon('file-down')} Baixar PDF</button>` : ''}
           ${paItemFlags(a).hasFile ? `<button class="btn btn-outline btn-sm" title="Abrir PDF em nova aba" onclick="openPhysicalAssessment('${a.id}')">${icon('eye')} Abrir PDF</button>` : ''}
         </div>
@@ -18579,29 +18980,32 @@ function closeMyAssessmentData() {
 
 // @@ret-pure:begin
 // Textos e grupos da tela. Sem DOM e sem rede: testado em Node.
-const RET_GROUPS = ['vencido', 'arquivo_orfao', 'aluno_excluido', 'sem_vinculo']
+const RET_GROUPS = ['vencido', 'arquivo_orfao', 'foto_solta', 'aluno_excluido', 'sem_vinculo']
+const RET_LOOSE  = ['arquivo_orfao', 'foto_solta']   // arquivo sem registro (só caminho)
 const RET_TITLES = {
   vencido:        'Vencidos (mais de 5 anos)',
   arquivo_orfao:  'PDFs soltos',
+  foto_solta:     'Fotos soltas',
   aluno_excluido: 'Alunos que apagaram a conta',
   sem_vinculo:    'Ex-alunos (vínculo encerrado)',
 }
 const RET_HINTS = {
   vencido:        'Passaram dos 5 anos de guarda. Podem ser apagados.',
   arquivo_orfao:  'Arquivos sem registro (sobra de um expurgo interrompido).',
+  foto_solta:     'Fotos sem registro (sobra de uma foto apagada ou de um envio interrompido).',
   aluno_excluido: 'Ainda no prazo de guarda. Só apague a pedido do titular.',
   sem_vinculo:    'Ainda no prazo de guarda. Só apague a pedido do titular.',
 }
 const RET_CONFIRM_WORD = 'APAGAR'
 
-// Linhas da RPC -> { vencido: [], arquivo_orfao: [], aluno_excluido: [], sem_vinculo: [] }.
-// Descarta o que não tem id válido (exames) ou caminho (PDFs soltos).
+// Linhas da RPC -> { vencido: [], arquivo_orfao: [], foto_solta: [], aluno_excluido: [], sem_vinculo: [] }.
+// Descarta o que não tem id válido (exames) ou caminho (PDFs e fotos soltos).
 function retentionGroups(rows) {
-  const out = { vencido: [], arquivo_orfao: [], aluno_excluido: [], sem_vinculo: [] }
+  const out = { vencido: [], arquivo_orfao: [], foto_solta: [], aluno_excluido: [], sem_vinculo: [] }
   for (const r of rows || []) {
     if (!r || !RET_GROUPS.includes(r.reason)) continue
-    if (r.reason === 'arquivo_orfao') {
-      if (typeof r.file_path === 'string' && r.file_path) out.arquivo_orfao.push(r)
+    if (RET_LOOSE.includes(r.reason)) {
+      if (typeof r.file_path === 'string' && r.file_path) out[r.reason].push(r)
     } else if (_isUuid(r.assessment_id)) out[r.reason].push(r)
   }
   const byDate = (a, b) => String(a.assessed_at || '').localeCompare(String(b.assessed_at || ''))
@@ -18609,14 +19013,15 @@ function retentionGroups(rows) {
   out.aluno_excluido.sort(byDate)
   out.sem_vinculo.sort(byDate)
   out.arquivo_orfao.sort((a, b) => a.file_path.localeCompare(b.file_path))
+  out.foto_solta.sort((a, b) => a.file_path.localeCompare(b.file_path))
   return out
 }
 
 // Título e linha de detalhes de um item (sem valor de exame).
 function retentionItemModel(r) {
-  if (r?.reason === 'arquivo_orfao') {
+  if (RET_LOOSE.includes(r?.reason)) {
     const file = String(r.file_path || '').split('/').pop()
-    return { title: 'Arquivo sem registro', meta: file }
+    return { title: r.reason === 'foto_solta' ? 'Foto sem registro' : 'Arquivo sem registro', meta: file }
   }
   const kind = r?.kind === 'exame_sangue' ? 'Exame de sangue' : 'Avaliação física'
   const parts = [kind, fmtDate(r?.assessed_at), String(r?.student_label || 'Aluno')]
@@ -18636,12 +19041,38 @@ function retConfirmOk(typed, expected) {
   return !!e && String(typed ?? '').trim() === e
 }
 
-// Mensagem final de um expurgo: { ok, pdfFail, fail } (contagens).
+// Buckets que o app sabe apagar. O bucket de um arquivo é o da coluna purge_files.bucket quando
+// ela veio (desconhecido: null, não apaga); sem ela, pelo motivo do relatório.
+const RET_BUCKETS = ['physical-assessments', 'assessment-photos']
+function retBucketFor(r) {
+  if (!r) return null
+  if (r.bucket !== undefined && r.bucket !== null) return RET_BUCKETS.includes(r.bucket) ? r.bucket : null
+  if (r.reason === 'foto_solta') return 'assessment-photos'
+  if (r.reason === 'arquivo_orfao') return 'physical-assessments'
+  return null
+}
+// [{ file_path, bucket?, reason? }] -> { grupos: { bucket: [caminhos sem repetir] }, ignorados }.
+// Sem caminho ou sem bucket conhecido: ignorado (conta como não apagado).
+function retArquivosPorBucket(itens) {
+  const grupos = {}, vistos = new Set()
+  let ignorados = 0
+  for (const r of itens || []) {
+    const p = typeof r?.file_path === 'string' ? r.file_path : '', b = p ? retBucketFor(r) : null
+    if (!p || !b) { ignorados++; continue }
+    if (vistos.has(b + '|' + p)) continue
+    vistos.add(b + '|' + p)
+    ;(grupos[b] = grupos[b] || []).push(p)
+  }
+  return { grupos, ignorados }
+}
+
+// Mensagem final de um expurgo: { ok, pdfFail, fail } (contagens; pdfFail = expurgos com
+// arquivo, PDF ou foto, que não saiu do armazenamento).
 function retPurgeSummary(s) {
   const ok = s.ok || 0, pdf = s.pdfFail || 0, fail = s.fail || 0
   const msgs = []
   if (ok) msgs.push(`${ok} ${ok === 1 ? 'exame apagado' : 'exames apagados'}`)
-  if (pdf) msgs.push(`${pdf} PDF${pdf === 1 ? '' : 's'} não saiu do armazenamento (se ainda existir, fica em "PDFs soltos" para tentar de novo)`)
+  if (pdf) msgs.push(`${pdf} com arquivo que não saiu do armazenamento (se ainda existir, fica em "PDFs soltos" ou "Fotos soltas" para tentar de novo)`)
   if (fail) msgs.push(`${fail} não ${fail === 1 ? 'foi apagado' : 'foram apagados'}`)
   return { text: (msgs.join('; ') || 'Nada foi apagado') + '.', kind: fail ? 'error' : pdf ? 'info' : 'success' }
 }
@@ -18678,8 +19109,8 @@ async function renderRetention(gen) {
     const v = retentionItemModel(r)
     const btn = k === 'vencido'
       ? `<button class="btn btn-sm btn-ghost-danger" onclick="retAskPurgeOne('${r.assessment_id}','vencido')">${icon('trash-2')} Apagar</button>`
-      : k === 'arquivo_orfao'
-        ? `<button class="btn btn-sm btn-ghost-danger" onclick="retAskDeleteOrphan(${i})">${icon('trash-2')} Apagar arquivo</button>`
+      : RET_LOOSE.includes(k)
+        ? `<button class="btn btn-sm btn-ghost-danger" onclick="retAskDeleteOrphan('${k}',${i})">${icon('trash-2')} Apagar arquivo</button>`
         : `<button class="btn btn-sm btn-outline" onclick="retAskPurgeOne('${r.assessment_id}','titular')">Apagar a pedido do titular</button>`
     return `
       <div class="tpl-item">
@@ -18695,6 +19126,7 @@ async function renderRetention(gen) {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.35rem">
         <div class="section-label" style="margin-bottom:0">${escHtml(RET_TITLES[k])} <span class="evo-muted">· ${g[k].length}</span></div>
         ${k === 'vencido' ? `<button class="btn btn-sm btn-ghost-danger" id="ret-purge-all-btn" onclick="retAskPurgeAllExpired()">${icon('trash-2')} Apagar todos os vencidos</button>` : ''}
+        ${k === 'foto_solta' && g[k].length > 1 ? `<button class="btn btn-sm btn-ghost-danger" onclick="retAskDeleteAllLoose('foto_solta')">${icon('trash-2')} Apagar todas as fotos soltas</button>` : ''}
       </div>
       <div class="tpl-item-meta" style="margin-bottom:.75rem">${escHtml(RET_HINTS[k])}</div>
       <div style="display:flex;flex-direction:column;gap:.5rem">${g[k].map((r, i) => item(r, k, i)).join('')}</div>
@@ -18704,10 +19136,10 @@ async function renderRetention(gen) {
       <div class="section-label">Guarda de dados</div>
       <p style="font-size:.85rem;color:var(--text-secondary);line-height:1.6;margin:.25rem 0 0">
         Avaliações e exames ficam guardados por 5 anos a partir da data do PDF. Aqui aparecem os que já
-        venceram, os de ex-alunos e os PDFs soltos. Nada é apagado sozinho, e o que for apagado não volta.
+        venceram, os de ex-alunos e os PDFs e fotos soltos. Nada é apagado sozinho, e o que for apagado não volta.
         Os valores dos exames não aparecem nesta tela.</p>
     </div>
-    ${total ? RET_GROUPS.map(section).join('') : '<div class="tpl-empty-folder">Nada vencido, nenhum ex-aluno com exames e nenhum PDF solto.</div>'}`
+    ${total ? RET_GROUPS.map(section).join('') : '<div class="tpl-empty-folder">Nada vencido, nenhum ex-aluno com exames e nenhum PDF ou foto solto.</div>'}`
 }
 
 // ── Modal de confirmação (com palavra digitada quando pedida) ──
@@ -18756,12 +19188,15 @@ async function retConfirmModal() {
 
 // Uma perna de cada vez: linha (RPC) e depois o PDF. Devolve 'ok' | 'pdf' | 'fail'.
 async function _retPurgeRow(id, motivo) {
+  const fotos = await _paFotoPaths({ assessmentId: id })   // saem com a linha (cascata)
   const { data: path, error } = await sb.rpc('purge_assessment', { p_id: id, p_motivo: motivo })
   if (error) { console.warn('[guarda] purge_assessment:', error.code); return { r: 'fail', error } }
-  if (!path) return { r: 'ok' }
-  const { data: rm, error: rmErr } = await sb.storage.from(PA_BUCKET).remove([path])
-  if (rmErr || retRemovedCount(rm) < 1) {
-    console.warn('[guarda] PDF não saiu do armazenamento')
+  const itens = [...(path ? [{ file_path: path, reason: 'arquivo_orfao' }] : []),
+                 ...fotos.map(p => ({ file_path: p, reason: 'foto_solta' }))]
+  if (!itens.length) return { r: 'ok' }
+  const rm = await _storageRemoverPorBucket(itens)
+  if (rm.falhas) {
+    console.warn('[guarda] arquivo não saiu do armazenamento')
     return { r: 'pdf' }
   }
   return { r: 'ok' }
@@ -18784,7 +19219,7 @@ function retAskPurgeOne(id, motivo) {
   const titular = motivo === 'titular'
   _retOpenModal({
     title: titular ? 'Apagar a pedido do titular?' : 'Apagar exame vencido?',
-    body: `"${v.title}" (${v.meta}). Apaga o exame, os valores, o relatório e o PDF. Não dá para desfazer.`
+    body: `"${v.title}" (${v.meta}). Apaga o exame, os valores, o relatório, o PDF e as fotos. Não dá para desfazer.`
       + (titular ? ' Este exame ainda está no prazo de guarda: só confirme se o titular pediu.' : ''),
     word: titular ? RET_CONFIRM_WORD : '',
     button: 'Apagar',
@@ -18819,20 +19254,33 @@ function retAskPurgeAllExpired() {
   })
 }
 
-function retAskDeleteOrphan(idx) {
-  const r = _retGroups?.arquivo_orfao?.[idx]
+function retAskDeleteOrphan(k, idx) {
+  const r = RET_LOOSE.includes(k) ? _retGroups?.[k]?.[idx] : null
   if (!r) { toast('Arquivo não encontrado. Recarregue a tela.', 'error'); return }
   _retOpenModal({
-    title: 'Apagar arquivo solto?',
+    title: k === 'foto_solta' ? 'Apagar foto solta?' : 'Apagar arquivo solto?',
     body: `${retentionItemModel(r).meta} não tem mais registro no app. Apagar o arquivo? Não dá para desfazer.`,
     word: '',
     button: 'Apagar arquivo',
     action: async () => {
-      const { data: rm, error } = await sb.storage.from(PA_BUCKET).remove([r.file_path])
-      const gone = !error && retRemovedCount(rm) >= 1
-      toast(gone ? 'Arquivo apagado.'
-        : 'Não foi possível apagar o arquivo' + (error ? ': ' + _paErrMsg(error) : ' (sem permissão ou já removido).'),
-        gone ? 'success' : 'error')
+      const rm = await _storageRemoverPorBucket([{ file_path: r.file_path, reason: r.reason }])
+      toast(rm.ok ? 'Arquivo apagado.' : 'Não foi possível apagar o arquivo (sem permissão ou já removido).', rm.ok ? 'success' : 'error')
+      navigateTo('retention')
+    },
+  })
+}
+
+function retAskDeleteAllLoose(k) {
+  const list = RET_LOOSE.includes(k) ? (_retGroups?.[k] || []).slice() : []
+  if (!list.length) { toast('Nada para apagar.', 'info'); return }
+  _retOpenModal({
+    title: `Apagar ${list.length === 1 ? 'a foto solta' : `as ${list.length} fotos soltas`}?`,
+    body: 'Arquivos sem registro no app. Não dá para desfazer.',
+    word: RET_CONFIRM_WORD,
+    button: 'Apagar todas',
+    action: async () => {
+      const rm = await _storageRemoverPorBucket(list.map(r => ({ file_path: r.file_path, reason: r.reason })))
+      toast(`${rm.ok} ${rm.ok === 1 ? 'arquivo apagado' : 'arquivos apagados'}` + (rm.falhas ? `; ${rm.falhas} não ${rm.falhas === 1 ? 'saiu' : 'saíram'}.` : '.'), rm.falhas ? 'info' : 'success')
       navigateTo('retention')
     },
   })
@@ -18844,20 +19292,19 @@ function askPurgeStudentData(studentId) {
   const name = (studentNameOf(studentId) || '').trim() || RET_CONFIRM_WORD
   _retOpenModal({
     title: 'Apagar dados a pedido do aluno?',
-    body: `Apaga todas as avaliações e exames de ${name} enviados por você: valores, relatórios e PDFs. Não dá para desfazer. Só confirme se o aluno pediu.`,
+    body: `Apaga todas as avaliações e exames de ${name} enviados por você: valores, relatórios, PDFs e fotos. Não dá para desfazer. Só confirme se o aluno pediu.`,
     word: name,
     button: 'Apagar tudo',
     action: async () => {
+      const fotos = await _paFotoPaths({ studentId })   // saem com as avaliações (cascata)
       const { data, error } = await sb.rpc('purge_student_assessments', { p_student: studentId })
       if (error) { toast('Não foi possível apagar: ' + _retErrMsg(error), 'error'); return }
       // 1 linha por avaliação apagada; a manual (sem PDF) vem nula e conta, mas não vai ao bucket.
       const total = Array.isArray(data) ? data.length : 0
       const paths = (data || []).filter(p => typeof p === 'string' && p)
-      let pdfFail = 0
-      if (paths.length) {
-        const { data: rm, error: rmErr } = await sb.storage.from(PA_BUCKET).remove(paths)
-        pdfFail = rmErr ? paths.length : Math.max(0, paths.length - retRemovedCount(rm))
-      }
+      const rm = await _storageRemoverPorBucket([...paths.map(p => ({ file_path: p, reason: 'arquivo_orfao' })),
+                                                 ...fotos.map(p => ({ file_path: p, reason: 'foto_solta' }))])
+      const pdfFail = rm.falhas
       if (!total) toast('Nenhuma avaliação deste aluno para apagar.', 'info')
       else { const m = retPurgeSummary({ ok: total, pdfFail }); toast(m.text, m.kind) }
       renderSheetAssessments(studentId)
@@ -20364,6 +20811,8 @@ function _wpdfCleanup() {
   document.getElementById('wpdf-root')?.remove()
   document.getElementById('apdf-root')?.remove()
   document.getElementById('wpdf-page')?.remove()
+  for (const u of _apdfFotoUrls) { try { URL.revokeObjectURL(u) } catch {} }
+  _apdfFotoUrls = []
   if (_wpdfPrevTitle !== null) { document.title = _wpdfPrevTitle; _wpdfPrevTitle = null }
 }
 // A folha só sai depois que a impressão terminou e a pessoa voltou a mexer no app (ou 2 min):
@@ -20481,6 +20930,31 @@ async function _apdfLayout(root, sections, ctx) {
   return { ok: false, secao: 'Uma seção' }
 }
 
+// Fotos da página "Registro fotográfico": só as que a grade usa, baixadas como blob. Os blobs
+// entram em _apdfFotoUrls depois do _wpdfCleanup que abre a folha, e saem no próximo.
+// A RLS decide: o aluno só recebe as de avaliações publicadas.
+let _apdfFotoUrls = []
+async function _apdfFotos(a, alvo) {
+  const vazio = { modelo: null, urls: {} }
+  try {
+    const ids = [a.id, alvo?.id].filter(_isUuid)
+    const { data, error } = await sb.from('assessment_photos').select('id, assessment_id, pose, file_path, created_at').in('assessment_id', ids)
+    if (error || !data?.length) return vazio
+    const modelo = paFotosPdfModel(data.filter(f => f.assessment_id === a.id), alvo ? data.filter(f => f.assessment_id === alvo.id) : [],
+      a.assessed_at, alvo?.assessed_at || null)
+    if (!modelo) return vazio
+    const usados = new Set(modelo.celulas.flatMap(c => [c.atual?.id, c.anterior?.id]).filter(Boolean))
+    const urls = {}
+    for (const f of data) {
+      if (!usados.has(f.id)) continue
+      const { data: blob, error: dErr } = await sb.storage.from(PA_FOTO_BUCKET).download(f.file_path)
+      if (dErr || !blob) continue
+      urls[f.id] = URL.createObjectURL(blob)
+    }
+    return { modelo, urls }
+  } catch { return vazio }
+}
+
 async function exportAssessmentPdf(id) {
   if (_wpdfBusy || !_isUuid(id) || profile?.role !== 'personal') return
   const a = _paList.find(x => x.id === id && x.kind === 'fisica')
@@ -20525,9 +20999,12 @@ async function _apdfGerar(a, o) {
     }
     const model = paPdfModel({ aluno: o.aluno || '', a, cur: cur.vals, refs: cur.refs, prev,
       prevDate: alvo?.assessed_at || null, sp })
+    const fotos = await _apdfFotos(a, prevRes ? alvo : null)   // fase 3c; falha = sem página de fotos
+    model.fotos = fotos.modelo
     const sections = paPdfSections(model)
     const [imgs] = await Promise.all([_apdfImgs(), _apdfFonts()])
     _wpdfCleanup()
+    _apdfFotoUrls = Object.values(fotos.urls)
     const root = document.createElement('div')
     root.id = 'apdf-root'
     root.setAttribute('aria-hidden', 'true')
@@ -20536,7 +21013,7 @@ async function _apdfGerar(a, o) {
     page.id = 'wpdf-page'
     page.textContent = '@page { size: A4; margin: 0; }'
     document.head.appendChild(page)
-    const res = await _apdfLayout(root, sections, { imgs, aluno: model.capa.aluno, data: a.assessed_at, prevData: model.capa.prevData })
+    const res = await _apdfLayout(root, sections, { imgs, fotos: fotos.urls, aluno: model.capa.aluno, data: a.assessed_at, prevData: model.capa.prevData })
     if (!res.ok) {
       _wpdfCleanup()
       toast(`${res.secao}: o conteúdo não coube nas páginas. Encurte o texto dessa parte e tente de novo.`, 'error')

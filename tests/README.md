@@ -6,8 +6,9 @@ Na raiz do repositório:
 
 ```
 node tests/check-scripts.js       # node --check em cada <script> inline do index.html
-node tests/pa-avaliacao.test.js   # avaliação física: fases 1, 2a, 2b, 2c e 2d
+node tests/pa-avaliacao.test.js   # avaliação física: fases 1, 2a, 2b, 2c, 2d e a página de fotos (3c)
 node tests/comp-metricas.test.js  # seletor volume / carga / repetições do gráfico "Previsto × Executado"
+node tests/pa-fotos.test.js       # fotos da avaliação (fase 3) e remoção por bucket da Guarda de dados
 ```
 
 Cada arquivo imprime `N/N testes OK` e sai com código 1 se algum falhar.
@@ -29,3 +30,5 @@ Cada arquivo imprime `N/N testes OK` e sai com código 1 se algum falhar.
 A pasta `tests/` não vai para a Vercel: o `.vercelignore` é uma lista de permissão e não a libera.
 
 `comp-metricas.test.js` extrai o bloco `// @@comp-metricas-pure` e confere volume (mesma conta de antes), carga (média ponderada pelas repetições e máxima), repetições, exercício não executado como ponto vazio, exercício por tempo, peso do corpo, valores inválidos sem `NaN` e as séries e dicas do gráfico.
+
+`pa-fotos.test.js` extrai os blocos `// @@pa-fotos-pure` e `// @@ret-pure` e confere a redução a 1600 px (inclusive 2000 medidas geradas), o caminho no bucket, a checagem do arquivo escolhido, a detecção de EXIF em JPEGs montados byte a byte no próprio teste (nenhuma foto real), a lista do modal, a grade 2×2 do PDF (anterior | atual) e o bucket de cada arquivo a apagar (coluna `purge_files.bucket` primeiro, depois o motivo do relatório; bucket desconhecido não apaga).
