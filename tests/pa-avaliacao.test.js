@@ -18,7 +18,7 @@ const src = [
   grab(/function _isUuid\(id\) .*\n/, '_isUuid'),
   grab(/const PA_GROUP_TITLES = \{[\s\S]*?\}\n/, 'PA_GROUP_TITLES'),
   'function icon(n) { return "<svg data-i=\\"" + n + "\\"></svg>" }',
-  block('pa-parse-pure'), block('pa-calc-pure'), block('pa-text-pure'), block('pa-report-pure'), block('pa-pdf-pure'),
+  block('pa-parse-pure'), block('pa-calc-pure'), block('pa-text-pure'), block('pa-report-pure'), block('pa-fotos-pure'), block('pa-pdf-pure'),
   block('ex-parse-pure'), block('ex-review-pure'), block('my-pa-pure'),
   `;({ paReportSplit, paReportMerge, paReportValidate, paReportBytes, paPrefillTratamento, paCompararStatus,
      paCompararOpcoes, paSujeito, paReviewExtrasHtml, myPaReportBlocks, myPaReportHtml, myPaCompararTexto, myPaVisao, myPaFiltrarRelatorio, myPaItemModel, paReportMerge,
@@ -28,7 +28,7 @@ const src = [
      paRikliSelo, paPdfModel, paPdfSections, paPdfPaginate, paPdfBlockH, paPdfHtml, paSvgGauge,
      paRikliBase, paRikliLado, paAllowsNegative, paNumFor, PA_RIKLI_LADOS,
      paPdfFileTitle, PA_PDF_ASSINATURA, PA_PDF_GEO, _paPdfIndRotulo, _paPdfIndFaixa, paPdfTextosBaseAtual, paPdfTextosDesatualizados, PA_PDF_AVISO_TEXTOS, paTextosBase,
-     PA_PREPARO_PADRAO, PA_RPT_LIMITS, PA_REPORT_MAX_BYTES, PA_TRATAMENTOS, PA_COMPARAR_NENHUMA })`,
+     paFotosPdfModel, PA_PREPARO_PADRAO, PA_RPT_LIMITS, PA_REPORT_MAX_BYTES, PA_TRATAMENTOS, PA_COMPARAR_NENHUMA })`,
 ].join('\n')
 const T = vm.runInNewContext(src, { TextEncoder, console })
 
@@ -685,6 +685,48 @@ t('2d aluno: botao Baixar PDF so em avaliacao fisica publicada com medidas', () 
 t('2c nome do arquivo sem caracteres proibidos', () => {
   assert.strictEqual(T.paPdfFileTitle('Aluno/Fict:icio', '2026-11-20'), 'Avaliacao fisica - Aluno-Fict-icio - 20-11-2026')
   assert.strictEqual(T.paPdfFileTitle('', null), 'Avaliacao fisica - Aluno') })
+
+// ── Fase 3c: pagina "Registro fotografico" (ids ficticios; as imagens sao blob: no app) ──
+const FT = i => `f${i}f${i}f${i}f${i}-0000-4000-8000-00000000000${i}`.slice(0, 36)
+const fotosCur = [{ id: FT(1), pose: 'frente', created_at: '2026-11-20' }, { id: FT(2), pose: 'lado_direito', created_at: '2026-11-20' },
+  { id: FT(3), pose: 'costas', created_at: '2026-11-20' }, { id: FT(4), pose: 'lado_esquerdo', created_at: '2026-11-20' }]
+const fotosPrev = [{ id: FT(5), pose: 'frente', created_at: '2026-08-20' }, { id: FT(6), pose: 'costas', created_at: '2026-08-20' }]
+const comFotos = (fm) => { const m = modelo(); m.fotos = fm; return m }
+t('3c fotos: secao antes do fechamento, numa pagina so', () => {
+  const s = T.paPdfSections(comFotos(T.paFotosPdfModel(fotosCur, fotosPrev, '2026-11-20', '2026-08-20')))
+  assert.deepStrictEqual(ids(s), ['capa', 'resumo', 'dobras', 'perimetria', 'rikli', 'fotos', 'fechamento'])
+  const pages = T.paPdfPaginate(s)
+  assert.strictEqual(pages.filter(p => p.sec === 'fotos').length, 1)
+  assert.strictEqual(pages.find(p => p.sec === 'fotos').titulo, 'Registro fotográfico') })
+t('3c fotos: grade 2x2 na ordem, anterior | atual, pose acima e data embaixo', () => {
+  const fm = T.paFotosPdfModel(fotosCur, fotosPrev, '2026-11-20', '2026-08-20')
+  const urls = Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [FT(i), 'blob:https://app.test/' + i]))
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(comFotos(fm))), { fotos: urls })
+  const pg = h.slice(h.indexOf('data-sec="fotos"'), h.indexOf('data-sec="fechamento"'))
+  assert.strictEqual((pg.match(/class="apdf-foto-cel"/g) || []).length, 4)
+  const ordem = ['Frente', 'Lado direito', 'Costas', 'Lado esquerdo'].map(x => pg.indexOf(`<div class="apdf-sub">${x}</div>`))
+  assert.ok(ordem.every((v, i) => v > 0 && (i === 0 || v > ordem[i - 1])), String(ordem))
+  assert.ok(!pg.includes('apdf-foto-um'))
+  assert.ok(pg.includes('src="blob:https://app.test/5"') && pg.includes('src="blob:https://app.test/1"'))
+  assert.ok(pg.indexOf('blob:https://app.test/5') < pg.indexOf('blob:https://app.test/1'), 'anterior antes da atual')
+  assert.ok(pg.includes('<b>Anterior</b> · 20/08/2026') && pg.includes('<b>Atual</b> · 20/11/2026'))
+  assert.strictEqual((pg.match(/Sem foto/g) || []).length, 2)   // lado direito e esquerdo sem anterior
+  assert.ok(!pg.includes('data-foto=')) })
+t('3c fotos: sem comparacao, uma foto por celula; imagem que nao baixou vira aviso', () => {
+  const fm = T.paFotosPdfModel(fotosCur.slice(0, 2), [], '2026-11-20', null)
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(comFotos(fm))), { fotos: { [FT(1)]: 'blob:https://app.test/1' } })
+  const pg = h.slice(h.indexOf('data-sec="fotos"'), h.indexOf('data-sec="fechamento"'))
+  assert.strictEqual((pg.match(/apdf-foto-um/g) || []).length, 4)
+  assert.ok(!pg.includes('Anterior') && pg.includes('20/11/2026'))
+  assert.ok(pg.includes('Foto indisponível'))           // a do lado direito nao veio em ctx.fotos
+  assert.strictEqual((pg.match(/Sem foto/g) || []).length, 2) })
+t('3c fotos: sem fotos atuais nao ha pagina; sem m.fotos tambem nao', () => {
+  assert.ok(!ids(T.paPdfSections(comFotos(T.paFotosPdfModel([], fotosPrev, '2026-11-20', '2026-08-20')))).includes('fotos'))
+  assert.ok(!ids(T.paPdfSections(modelo())).includes('fotos')) })
+t('3c fotos: id fora do padrao nao vira img; src passa por escHtml', () => {
+  const fm = { comPrev: false, celulas: [{ pose: 'frente', titulo: 'Frente', anterior: null, atual: { id: FT(1), data: '2026-11-20' } }] }
+  const h = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(comFotos(fm))), { fotos: { [FT(1)]: 'blob:x"><script>' } })
+  assert.ok(!h.includes('<script>') && h.includes('blob:x&quot;&gt;&lt;script&gt;')) })
 
 console.log(`${n - fail}/${n} testes OK`)
 process.exit(fail ? 1 : 0)
