@@ -21,7 +21,7 @@ const src = [
   block('pa-parse-pure'), block('pa-calc-pure'), block('pa-text-pure'), block('pa-report-pure'), block('pa-pdf-pure'),
   block('ex-parse-pure'), block('ex-review-pure'), block('my-pa-pure'),
   `;({ paReportSplit, paReportMerge, paReportValidate, paReportBytes, paPrefillTratamento, paCompararStatus,
-     paCompararOpcoes, paSujeito, paReviewExtrasHtml, myPaReportBlocks, myPaReportHtml, myPaCompararTexto,
+     paCompararOpcoes, paSujeito, paReviewExtrasHtml, myPaReportBlocks, myPaReportHtml, myPaCompararTexto, myPaVisao, myPaFiltrarRelatorio, myPaItemModel, paReportMerge,
      myPaDataModel, paCalcIndices, paRisk, paRikliSituacao, paCompare, paDirection,
      paRikliTendencia, paSummaryModel, paTextDrafts, paTextosBase, paTextosHtml, paTxLimit,
      PA_RJ_MIN_DELTA, PA_TX_ROTULOS, PA_PERIM_ORDER,
@@ -635,6 +635,52 @@ t('2c aviso do PDF: assinatura dos textos salvos x medidas salvas', () => {
   assert.strictEqual(T.paPdfTextosDesatualizados({ textos: { resumo_titulo: 'x' }, textosBase: null }, 'outra'), false)
   assert.strictEqual(T.paPdfTextosDesatualizados(null, 'outra'), false)
   assert.strictEqual(T.PA_PDF_AVISO_TEXTOS, 'Os textos do relatório foram gerados com outros números ou outro tratamento. Gerar o PDF mesmo assim?') })
+
+// ── fase 2d: visao do aluno ──
+const ID_A = '11111111-1111-4111-8111-111111111111', ID_B = '22222222-2222-4222-8222-222222222222', ID_C = '33333333-3333-4333-8333-333333333333'
+const pubA = { id: ID_A, kind: 'fisica', assessed_at: '2026-09-01', created_at: '2026-09-01T10:00:00Z', published_at: '2026-09-02T10:00:00Z' }
+const pubB = { id: ID_B, kind: 'fisica', assessed_at: '2026-11-20', created_at: '2026-11-20T10:00:00Z', published_at: '2026-11-21T10:00:00Z' }
+const listaAluno = [pubB, pubA]   // C (rascunho) nao vem: a RLS so entrega as publicadas
+const rel2d = cmp => T.paReportMerge({ textos: { resumo_titulo: 'Você perdeu 4,3 cm de cintura (de 97,3 para 93 cm).', frase_perimetria: 'Cintura de 97,3 para 93 cm.' },
+  textosBase: 'abcd1234', parecer: 'Parecer ficticio do avaliador.', metas: [{ medida: 'Cintura', alvo: 'abaixo de 90 cm' }],
+  preparo: 'Preparo ficticio.', tratamento: 'você', compararCom: cmp })
+t('2d aluno: comparacao que ele nao ve esconde os textos; parecer, metas e preparo ficam', () => {
+  const v = T.myPaVisao(rel2d(ID_C), listaAluno, pubB)
+  assert.deepStrictEqual(V(v), { estado: 'indisponivel', textosOk: false, alvoId: null })
+  const blocos = T.myPaReportBlocks(T.myPaFiltrarRelatorio(rel2d(ID_C), v.textosOk))
+  assert.ok(!blocos.some(b => b.resumo)); assert.strictEqual(blocos.length, 3)
+  const h = T.myPaReportHtml(blocos)
+  assert.ok(!h.includes('97,3')); assert.ok(h.includes('Parecer ficticio do avaliador.')); assert.ok(h.includes('abaixo de 90 cm')); assert.ok(h.includes('Preparo ficticio.'))
+  // rascunho que por acaso esteja na lista: tambem esconde
+  const comRascunho = [...listaAluno, { id: ID_C, kind: 'fisica', assessed_at: '2026-10-01', published_at: null }]
+  assert.strictEqual(T.myPaVisao(rel2d(ID_C), comRascunho, pubB).textosOk, false) })
+t('2d aluno: comparacao publicada mostra os textos; nenhuma tambem; sem configuracao esconde', () => {
+  const ok = T.myPaVisao(rel2d(ID_A), listaAluno, pubB)
+  assert.deepStrictEqual(V(ok), { estado: 'ok', textosOk: true, alvoId: ID_A })
+  const h = T.myPaReportHtml(T.myPaReportBlocks(T.myPaFiltrarRelatorio(rel2d(ID_A), ok.textosOk)))
+  assert.ok(h.includes('Você perdeu 4,3 cm de cintura (de 97,3 para 93 cm).'))
+  assert.deepStrictEqual(V(T.myPaVisao(rel2d('nenhuma'), listaAluno, pubB)), { estado: 'nenhuma', textosOk: true, alvoId: null })
+  const pad = T.myPaVisao(T.paReportMerge({ parecer: 'p' }), listaAluno, pubB)
+  assert.deepStrictEqual(V(pad), { estado: 'padrao', textosOk: false, alvoId: ID_A })            // compara com a publicada anterior
+  assert.deepStrictEqual(V(T.myPaVisao(null, [pubA], pubA)), { estado: 'padrao', textosOk: false, alvoId: null })
+  assert.strictEqual(T.myPaFiltrarRelatorio(null, false), null) })
+t('2d aluno: PDF sem os textos e sem a anterior nao tem nenhum numero da C', () => {
+  const C = { 'perimetria/cintura': 97.3, 'antropometria/massa_corporal': 86.4 }
+  const curB = { 'perimetria/cintura': 93, 'antropometria/massa_corporal': 84 }
+  const v = T.myPaVisao(rel2d(ID_C), listaAluno, pubB)
+  let sp = T.paReportSplit(rel2d(ID_C)); if (!v.textosOk) sp = { ...sp, textos: {}, textosBase: null }
+  const hAluno = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(T.paPdfModel({ aluno: 'Aluno Ficticio', a: { assessed_at: '2026-11-20', sex: 'M' }, cur: curB, prev: null, sp }))), {})
+  for (const x of ['97,3', '86,4', 'de 97,3']) assert.ok(!hAluno.includes(x), x)
+  assert.ok(hAluno.includes('Parecer ficticio do avaliador.')); assert.ok(hAluno.includes('Primeira avaliação'))
+  // o personal (com a C) ve a comparacao e os textos
+  const hPers = T.paPdfHtml(T.paPdfPaginate(T.paPdfSections(T.paPdfModel({ aluno: 'Aluno Ficticio', a: { assessed_at: '2026-11-20', sex: 'M' }, cur: curB, prev: C,
+    prevDate: '2026-10-01', sp: T.paReportSplit(rel2d(ID_C)) }))), {})
+  assert.ok(hPers.includes('97,3')) })
+t('2d aluno: botao Baixar PDF so em avaliacao fisica publicada com medidas', () => {
+  assert.strictEqual(T.myPaItemModel({ ...pubB, _savedCount: 3 }).pdf, true)
+  assert.strictEqual(T.myPaItemModel({ ...pubB, _savedCount: 0, _hasReport: true }).pdf, false)
+  assert.strictEqual(T.myPaItemModel({ ...pubB, published_at: null, _savedCount: 3 }).pdf, false)
+  assert.strictEqual(T.myPaItemModel({ ...pubB, kind: 'exame_sangue', _savedCount: 3 }).pdf, false) })
 
 t('2c nome do arquivo sem caracteres proibidos', () => {
   assert.strictEqual(T.paPdfFileTitle('Aluno/Fict:icio', '2026-11-20'), 'Avaliacao fisica - Aluno-Fict-icio - 20-11-2026')
