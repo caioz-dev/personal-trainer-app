@@ -1494,6 +1494,47 @@
       color: var(--text-muted);
       margin-top: .3rem;
     }
+    .notif-item-tipo {
+      display: flex;
+      align-items: center;
+      gap: .35rem;
+      font-size: .72rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      margin-bottom: .3rem;
+    }
+
+    /* Convites de vínculo (S15) */
+    .invite-list { display: flex; flex-direction: column; gap: .6rem; }
+    .invite-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .75rem;
+      padding: .75rem .9rem;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      background: var(--neutral-a07);
+    }
+    .invite-main { flex: 1 1 12rem; min-width: 0; }
+    .invite-email { font-size: .9rem; font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+    .invite-meta { font-size: .76rem; color: var(--text-muted); margin-top: .2rem; line-height: 1.45; }
+    .invite-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .invite-empty { font-size: .85rem; color: var(--text-muted); margin: 0; }
+    .invite-chip {
+      font-size: .7rem;
+      font-weight: 700;
+      padding: .2rem .55rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .invite-chip-info { color: var(--accent-soft); border-color: var(--accent-a20); background: var(--accent-a10); }
+    .invite-chip-ok { color: var(--success); border-color: var(--success-a22); background: var(--success-a08); }
+    .invite-btn-danger { color: var(--danger); border-color: var(--danger); }
 
     .new-workout-alert {
       display: flex;
@@ -3352,6 +3393,11 @@
           <div id="profile-body"></div>
         </div>
 
+        <!-- VIEW: Meu Personal (aluno): convites pendentes e vínculo -->
+        <div id="view-my-personal" class="view" style="display:none">
+          <div id="my-personal-body"></div>
+        </div>
+
         <!-- VIEW: Meu Perfil (personal) -->
         <div id="view-personal-profile" class="view" style="display:none">
           <div id="personal-profile-body"></div>
@@ -3857,14 +3903,14 @@
   </div>
 </div>
 
-<!-- Modal: confirmar desvínculo de aluno -->
+<!-- Modal: confirmar encerramento de vínculo (personal ou aluno; RPC end_link) -->
 <div id="unlink-modal" class="routine-modal-overlay" style="display:none" onclick="if(event.target===this)closeUnlinkModal()">
   <div class="routine-modal-card" style="max-width:400px">
-    <div style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em;margin-bottom:.75rem" id="unlink-modal-title">Desvincular aluno?</div>
+    <div style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em;margin-bottom:.75rem" id="unlink-modal-title">Encerrar vínculo?</div>
     <p id="unlink-modal-body" style="font-size:.88rem;color:var(--text-secondary);line-height:1.6;margin:0 0 1.5rem"></p>
     <div style="display:flex;gap:.75rem;justify-content:flex-end;flex-wrap:wrap">
       <button type="button" class="btn btn-outline btn-sm" onclick="closeUnlinkModal()">Cancelar</button>
-      <button type="button" id="unlink-confirm-btn" class="btn btn-sm" style="background:rgba(239,68,68,.15);color:#ef4444;border:1px solid rgba(239,68,68,.35)" onclick="executeUnlink()">Desvincular</button>
+      <button type="button" id="unlink-confirm-btn" class="btn btn-sm" style="background:rgba(239,68,68,.15);color:#ef4444;border:1px solid rgba(239,68,68,.35)" onclick="executeUnlink()">Encerrar vínculo</button>
     </div>
   </div>
 </div>
@@ -4893,7 +4939,7 @@ function buildSidebar() {
 
   const items = isP
     ? [['students','users','Alunos'],['my-workout','dumbbell','Meu Treino'],['templates','clipboard-list','Modelos de Treino'],['progress','trending-up','Progresso dos Alunos'],['reports','file-bar-chart','Relatórios'],['renewals','refresh-cw','Renovação de Treinos'],['retention','lock-keyhole','Guarda de dados'],['personal-profile','user-round','Meu Perfil']]
-    : [['history','chart-column','Meu Histórico'],['assessments','heart-pulse','Avaliações e exames'],['profile','user-round','Meu Perfil'],['calculator','calculator','Calculadora'],['progress','trending-up','Progresso']]
+    : [['history','chart-column','Meu Histórico'],['assessments','heart-pulse','Avaliações e exames'],['profile','user-round','Meu Perfil'],['my-personal','users','Meu Personal'],['calculator','calculator','Calculadora'],['progress','trending-up','Progresso']]
 
   document.getElementById('nav-list').innerHTML = items.map(([id, iconName, label]) => `
     <li class="nav-item">
@@ -4904,8 +4950,11 @@ function buildSidebar() {
 
   const bellBtn = document.getElementById('notif-bell-btn')
   if (bellBtn) {
-    bellBtn.style.display = isP ? '' : 'none'
-    if (isP) refreshNotifBadge()
+    // Personal: notificações. Aluno: convites pendentes (abre "Meu Personal").
+    bellBtn.style.display = ''
+    bellBtn.title = isP ? 'Notificações' : 'Convites pendentes'
+    bellBtn.setAttribute('aria-label', bellBtn.title)
+    refreshNotifBadge()
   }
 
   _updateThemeUI()
@@ -4915,11 +4964,16 @@ function buildSidebar() {
 // NOTIFICAÇÕES IN-APP (redundância ao e-mail de novo aluno vinculado)
 // ─────────────────────────────────────────────
 async function refreshNotifBadge() {
-  if (!profile || profile.role !== 'personal') return
-  const { count, error } = await sb.from('notifications')
-    .select('id', { count: 'exact', head: true })
-    .eq('personal_id', me.id)
-    .eq('lida', false)
+  if (!profile || (profile.role !== 'personal' && profile.role !== 'student')) return
+  let count, error
+  if (profile.role === 'student') {
+    ({ data: count, error } = await sb.rpc('pending_invites_count'))
+  } else {
+    ({ count, error } = await sb.from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('personal_id', me.id)
+      .eq('lida', false))
+  }
   if (error) { console.warn('[notifications] refreshNotifBadge:', error); return }
 
   const badgeEl = document.getElementById('notif-bell-badge')
@@ -4933,6 +4987,7 @@ async function refreshNotifBadge() {
 }
 
 async function openNotifPanel() {
+  if (profile?.role === 'student') { navigateTo('my-personal'); return }
   const overlay = document.getElementById('notif-panel-overlay')
   if (!overlay) return
   overlay.style.display = 'flex'
@@ -4941,7 +4996,7 @@ async function openNotifPanel() {
   listEl.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
 
   const { data, error } = await sb.from('notifications')
-    .select('id, mensagem, lida, created_at')
+    .select('id, tipo, mensagem, lida, created_at')
     .eq('personal_id', me.id)
     .order('created_at', { ascending: false })
     .limit(30)
@@ -4952,11 +5007,7 @@ async function openNotifPanel() {
   }
 
   listEl.innerHTML = data.length
-    ? data.map(n => `
-      <div class="notif-item ${n.lida ? '' : 'notif-item-unread'}">
-        <div class="notif-item-msg">${escHtml(n.mensagem)}</div>
-        <div class="notif-item-time">${new Date(n.created_at).toLocaleString('pt-BR')}</div>
-      </div>`).join('')
+    ? data.map(notifItemHTML).join('')
     : '<div class="empty-state"><p>Nenhuma notificação ainda.</p></div>'
 
   const unreadIds = data.filter(n => !n.lida).map(n => n.id)
@@ -4989,13 +5040,14 @@ const VIEW_TITLES = {
   progress: 'Dashboard de Progresso', profile: 'Meu Perfil', 'personal-profile': 'Meu Perfil',
   'student-sheet': 'Ficha do Aluno', 'routine-detail': 'Rotina', renewals: 'Renovação de Treinos',
   templates: 'Modelos de Treino', 'template-editor': 'Modelo de Treino',
-  assessments: 'Avaliações e exames', retention: 'Guarda de dados', reports: 'Relatórios'
+  assessments: 'Avaliações e exames', 'my-personal': 'Meu Personal', retention: 'Guarda de dados', reports: 'Relatórios'
 }
 
 async function navigateTo(view, opts = {}) {
   if (view === 'workout' && profile?.role !== 'personal') return
   if ((view === 'templates' || view === 'template-editor') && profile?.role !== 'personal') return
   if (view === 'assessments' && profile?.role !== 'student') return
+  if (view === 'my-personal' && profile?.role !== 'student') return
   if (view === 'retention' && profile?.role !== 'personal') return
   if (view === 'reports' && profile?.role !== 'personal') return
 
@@ -5061,6 +5113,7 @@ async function navigateTo(view, opts = {}) {
     else if (view === 'templates')      await renderTemplates(gen)
     else if (view === 'template-editor') await setupTemplateEditor(opts, gen)
     else if (view === 'profile')        await renderProfile()
+    else if (view === 'my-personal')    await renderMyPersonal(gen)
     else if (view === 'personal-profile') await renderPersonalProfile()
   } catch { /* each render fn already handles its own errors */ }
 
@@ -5324,27 +5377,30 @@ async function renderStudents() {
         <div class="card-header" style="margin-bottom:.75rem">
           <div>
             <div class="section-label">Gestão de Acesso</div>
-            <div class="card-title">Vincular Aluno</div>
+            <div class="card-title">Convidar Aluno</div>
           </div>
         </div>
         <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:1rem">
-          Insira o e-mail de um aluno já cadastrado para adicioná-lo à sua lista.
+          Envie um convite para o e-mail do aluno. Ele entra na sua lista quando aceitar o convite no app.
         </p>
         <div class="link-form-row">
           <div class="form-group" style="flex:1;margin-bottom:0">
             <label>E-mail do aluno</label>
-            <input id="link-student-email" type="email" class="form-control" placeholder="aluno@email.com"
-                   onkeydown="if(event.key==='Enter'){event.preventDefault();addStudentByEmail()}">
+            <input id="invite-email" type="email" class="form-control" placeholder="aluno@email.com" maxlength="254"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();sendInvite()}">
           </div>
-          <button id="link-student-btn" class="btn btn-primary" onclick="addStudentByEmail()">Vincular</button>
+          <button id="invite-btn" class="btn btn-primary" onclick="sendInvite()">Enviar convite</button>
         </div>
+        <div class="section-label" style="margin:1.25rem 0 .6rem">Convites enviados</div>
+        <div id="sent-invites-box"><div class="loading"><div class="spinner"></div>Carregando convites…</div></div>
       </div>`
 
     if (!students.length && !archivedStudents.length) {
       body.innerHTML = `${linkForm}
         <div class="empty-state"><div class="empty-icon">${icon('user-round')}</div>
         <p>Nenhum aluno vinculado ainda.</p>
-        <p style="font-size:.82rem;margin-top:.5rem">Use o formulário acima para vincular seus alunos.</p></div>`
+        <p style="font-size:.82rem;margin-top:.5rem">Use o formulário acima para convidar seus alunos.</p></div>`
+      loadSentInvites()
       return
     }
 
@@ -5409,8 +5465,8 @@ async function renderStudents() {
           rememberStudentName(s.id, dName)
           return `<div class="student-card stagger-item" data-student-id="${s.id}" style="--stagger-index:${i}"
               onclick="openStudentSheet('${s.id}',studentNameOf('${s.id}'))">
-            <button class="student-unlink-btn" title="Desvincular aluno"
-                onclick="event.stopPropagation();confirmUnlinkStudent('${s.id}',studentNameOf('${s.id}'))" aria-label="Desvincular aluno">${icon('x')}</button>
+            <button class="student-unlink-btn" title="Encerrar vínculo"
+                onclick="event.stopPropagation();confirmUnlinkStudent('${s.id}',studentNameOf('${s.id}'))" aria-label="Encerrar vínculo">${icon('x')}</button>
             ${canArchive ? `<button class="student-archive-btn" title="Arquivar aluno" aria-label="Arquivar aluno"
                 onclick="event.stopPropagation();confirmArchiveStudent('${s.id}',true)">${icon('archive')}</button>` : ''}
             ${avatarEl(dName, s.avatar_url || null, 48, 'margin-bottom:.875rem')}
@@ -5423,6 +5479,7 @@ async function renderStudents() {
         }).join('')}
       </div>
       ${canArchive ? archivedStudentsGridHTML(_studentsTab) : ''}`
+    loadSentInvites()
   } catch (err) {
     console.error('[renderStudents]', err)
     body.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('triangle-alert')}</div>
@@ -5569,127 +5626,277 @@ async function renderRenewals(gen = 0) {
   }
 }
 
-// Registra notificação in-app; se o insert falhar, avisa via toast já que
-// não há canal de fallback para uma falha na própria tabela de notificações.
-function recordInAppNotification(tipo, mensagem) {
-  sb.from('notifications').insert({ personal_id: me.id, tipo, mensagem })
-    .then(({ error }) => {
-      if (error) {
-        console.error('[notifications] falha ao registrar:', error)
-        toast('Ação registrada, mas houve falha ao salvar a notificação interna.', 'info')
-      } else {
-        refreshNotifBadge()
-      }
-    })
+// ─────────────────────────────────────────────
+// CONVITES DE VÍNCULO (S15): o personal convida por e-mail, o aluno aceita ou recusa.
+// O vínculo só nasce ou volta pelo aceite (RPC respond_invite); o app não grava mais em
+// personal_students. Resposta do convite igual exista a conta ou não (não revela cadastro).
+// ─────────────────────────────────────────────
+// @@convite-pure:begin
+const INVITE_RESEND_DAYS = 7
+const INVITE_DAY_LIMIT   = 30
+const INVITE_OK_MSG      = 'Convite enviado. Se o e-mail for de um aluno, ele verá o convite ao entrar no app (vale por 14 dias).'
+const INVITE_ALREADY_MSG = 'Esse aluno já está na sua lista.'
+const INVITE_SITUACOES = {
+  enviado:      { label: 'Enviado',      tone: 'info' },
+  sem_resposta: { label: 'Sem resposta', tone: 'muted' },
+  cancelado:    { label: 'Cancelado',    tone: 'muted' },
+  aceito:       { label: 'Aceito',       tone: 'ok' },
 }
 
-// Fire-and-forget para a Edge Function de e-mail — mas checando o status da
-// resposta: uma falha do lado do Resend/edge function não pode ficar invisível.
-// Se o envio falhar (rede OU resposta não-OK), registra um aviso in-app.
-function notifyPersonalEmail(payload) {
-  authHeader().then(auth => fetch(`${SUPA_URL}/functions/v1/notify-new-student`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': auth },
-    body: JSON.stringify(payload)
-  }).then(async res => {
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '')
-      console.error('[notify-new-student] resposta não-OK:', res.status, detail)
-      recordInAppNotification('email_falhou', `O e-mail de aviso sobre ${payload.student_id ? 'o novo aluno vinculado' : `a tentativa de vínculo com ${payload.failed_email}`} pode não ter sido entregue. Verifique manualmente.`)
-    }
-  })).catch(err => {
-    console.error('[notify-new-student] falhou (rede):', err)
-    recordInAppNotification('email_falhou', `O e-mail de aviso sobre ${payload.student_id ? 'o novo aluno vinculado' : `a tentativa de vínculo com ${payload.failed_email}`} pode não ter sido entregue. Verifique manualmente.`)
-  })
+// ISO → "dd/mm" (com ano: "dd/mm/aaaa"), no fuso do aparelho. Data inválida → ''.
+function fmtDiaMes(iso, comAno) {
+  const d = new Date(iso)
+  if (!iso || isNaN(d)) return ''
+  const p = n => String(n).padStart(2, '0')
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}` + (comAno ? `/${d.getFullYear()}` : '')
 }
 
-async function addStudentByEmail() {
-  const input = document.getElementById('link-student-email')
-  const btn   = document.getElementById('link-student-btn')
-  const email = input?.value.trim().toLowerCase()
+// Mensagem do erro das RPCs de convite (err.code = SQLSTATE devolvido pelo PostgREST).
+function inviteErrorMessage(err) {
+  const code = err?.code || ''
+  if (code === '54000') return `Você atingiu o limite de ${INVITE_DAY_LIMIT} convites em 24 horas. Tente de novo mais tarde.`
+  if (code === '22023') return 'E-mail inválido. Confira e tente de novo.'
+  if (code === '42501') return 'Sem permissão para esta ação.'
+  if (code === 'P0002') return 'Convite não encontrado ou expirado. Atualize a tela.'
+  return 'Não foi possível concluir. Verifique a conexão e tente de novo.'
+}
+
+// Resposta do invite_student → texto do aviso. Qualquer e-mail recebe o mesmo texto; só
+// "already" (aluno que já está na lista do próprio personal) muda, sem revelar nada novo.
+function inviteResultMessage(data) {
+  return data?.already ? INVITE_ALREADY_MSG : INVITE_OK_MSG
+}
+
+// Situações em que existe convite aberto (o reenvio renova essa mesma linha).
+function _inviteAberto(row) { return !!row && row.situacao !== 'aceito' }
+
+// Botão "Reenviar": travado até 7 dias depois do created_at da própria linha (mesma regra do
+// servidor, que responde "ok" sem fazer nada antes disso).
+function inviteResendState(row, nowMs) {
+  if (!_inviteAberto(row)) return { show: false, enabled: false, label: '' }
+  const t = Date.parse(row.created_at)
+  if (!Number.isFinite(t)) return { show: true, enabled: false, label: 'Reenviar' }
+  const libera = t + INVITE_RESEND_DAYS * 864e5
+  if (nowMs < libera) return { show: true, enabled: false, label: `Novo envio liberado em ${fmtDiaMes(new Date(libera).toISOString())}` }
+  return { show: true, enabled: true, label: 'Reenviar' }
+}
+
+function inviteCanCancel(row) { return !!row && (row.situacao === 'enviado' || row.situacao === 'sem_resposta') }
+
+// Antes de enviar pelo formulário: se já há convite aberto recente para o e-mail (dado do próprio
+// personal), avisa a data de liberação em vez de mostrar "enviado" sem ter enviado nada.
+function inviteFormPrecheck(email, rows, nowMs) {
+  const e = String(email || '').trim().toLowerCase()
+  if (!e) return null
+  const row = (rows || []).find(r => r && r.email === e && _inviteAberto(r))
+  if (!row) return null
+  const st = inviteResendState(row, nowMs)
+  return st.enabled ? null : `Já existe um convite para esse e-mail. ${st.label}.`
+}
+
+function sentInvitesHTML(rows, nowMs) {
+  const list = (rows || []).filter(r => r && _isUuid(r.id))
+  if (!list.length) return '<p class="invite-empty">Nenhum convite enviado ainda.</p>'
+  return '<div class="invite-list">' + list.map(r => {
+    const sit = INVITE_SITUACOES[r.situacao] || { label: 'Enviado', tone: 'info' }
+    const rs  = inviteResendState(r, nowMs)
+    const datas = `Enviado em ${fmtDiaMes(r.created_at, true)}` +
+      (r.situacao === 'enviado' && r.expires_at ? ` · vale até ${fmtDiaMes(r.expires_at, true)}` : '')
+    const acoes = [
+      inviteCanCancel(r) ? `<button type="button" class="btn btn-outline btn-sm" onclick="cancelInvite('${r.id}')">Cancelar</button>` : '',
+      rs.show ? `<button type="button" class="btn btn-outline btn-sm" onclick="resendInvite('${r.id}')"${rs.enabled ? '' : ' disabled'}>${escHtml(rs.label)}</button>` : '',
+    ].join('')
+    return `<div class="invite-row" data-invite-id="${r.id}">
+      <div class="invite-main">
+        <div class="invite-email">${escHtml(r.email)}</div>
+        <div class="invite-meta">${datas}</div>
+      </div>
+      <span class="invite-chip invite-chip-${sit.tone}">${sit.label}</span>
+      ${acoes ? `<div class="invite-actions">${acoes}</div>` : ''}
+    </div>`
+  }).join('') + '</div>'
+}
+
+// Tela do aluno: convites pendentes com nome e foto do personal.
+function pendingInvitesHTML(rows) {
+  const list = (rows || []).filter(r => r && _isUuid(r.id))
+  if (!list.length) return '<p class="invite-empty">Nenhum convite pendente.</p>'
+  return '<div class="invite-list">' + list.map(r => {
+    const nome = (r.personal_name || '').trim() || 'Personal trainer'
+    return `<div class="invite-row" data-invite-id="${r.id}">
+      ${avatarEl(nome, r.personal_avatar_url || null, 48, '')}
+      <div class="invite-main">
+        <div class="invite-email">${escHtml(nome)}</div>
+        <div class="invite-meta">Quer acompanhar seus treinos. Convite de ${fmtDiaMes(r.created_at, true)}, vale até ${fmtDiaMes(r.expires_at, true)}.</div>
+      </div>
+      <div class="invite-actions">
+        <button type="button" class="btn btn-primary btn-sm" onclick="respondInvite('${r.id}',true)">Aceitar</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="respondInvite('${r.id}',false)">Recusar</button>
+      </div>
+    </div>`
+  }).join('') + '</div>'
+}
+
+// Tela do aluno: personal(is) com vínculo ativo, com o botão de encerrar.
+function linkedPersonalsHTML(personals) {
+  const list = (personals || []).filter(p => p && _isUuid(p.id))
+  if (!list.length) return '<p class="invite-empty">Você não tem personal vinculado no momento.</p>'
+  return '<div class="invite-list">' + list.map(p => {
+    const nome = displayName(p) || 'Personal trainer'
+    return `<div class="invite-row" data-personal-id="${p.id}">
+      ${avatarEl(nome, p.avatar_url || null, 48, '')}
+      <div class="invite-main">
+        <div class="invite-email">${escHtml(nome)}</div>
+        <div class="invite-meta">Vê seus treinos, seu perfil e suas avaliações.</div>
+      </div>
+      <div class="invite-actions">
+        <button type="button" class="btn btn-outline btn-sm invite-btn-danger" onclick="confirmEndLinkPersonal('${p.id}')">Encerrar vínculo</button>
+      </div>
+    </div>`
+  }).join('') + '</div>'
+}
+
+// Sino do personal: rótulo e ícone dos tipos novos (os antigos seguem só com a mensagem).
+const NOTIF_TIPOS = {
+  convite_aceito:    { icon: 'circle-check', label: 'Convite aceito' },
+  vinculo_encerrado: { icon: 'circle-x',     label: 'Vínculo encerrado' },
+}
+function notifItemHTML(n) {
+  const tipo = NOTIF_TIPOS[n?.tipo]
+  const quando = n?.created_at ? new Date(n.created_at).toLocaleString('pt-BR') : ''
+  return `<div class="notif-item ${n?.lida ? '' : 'notif-item-unread'}">
+        ${tipo ? `<div class="notif-item-tipo">${icon(tipo.icon)} ${tipo.label}</div>` : ''}
+        <div class="notif-item-msg">${escHtml(n?.mensagem)}</div>
+        <div class="notif-item-time">${quando}</div>
+      </div>`
+}
+// @@convite-pure:end
+
+let _sentInvites = []
+
+async function loadSentInvites() {
+  const box = document.getElementById('sent-invites-box')
+  if (!box) return
+  const { data, error } = await sb.rpc('my_sent_invites')
+  if (!document.body.contains(box)) return
+  if (error) {
+    console.warn('[convites] my_sent_invites:', error)
+    box.innerHTML = '<p class="invite-empty">Não foi possível carregar os convites. <button type="button" class="btn btn-outline btn-sm" onclick="loadSentInvites()">Tentar de novo</button></p>'
+    return
+  }
+  _sentInvites = data || []
+  box.innerHTML = sentInvitesHTML(_sentInvites, Date.now())
+}
+
+async function _sendInviteRpc(email) {
+  const { data, error } = await sb.rpc('invite_student', { p_email: email })
+  if (error) { toast(inviteErrorMessage(error), 'error'); return false }
+  toast(inviteResultMessage(data), data?.already ? 'info' : 'success')
+  return true
+}
+
+async function sendInvite() {
+  const input = document.getElementById('invite-email')
+  const btn   = document.getElementById('invite-btn')
+  const email = (input?.value || '').trim().toLowerCase()
   if (!email) return
-
-  btn.textContent = 'Vinculando…'; btn.disabled = true
-
+  const aviso = inviteFormPrecheck(email, _sentInvites, Date.now())
+  if (aviso) { toast(aviso, 'info'); return }
+  btn.textContent = 'Enviando…'; btn.disabled = true
   try {
-    const { data: results, error: fErr } = await sb.rpc('search_profile_by_email', {
-      search_email: email
-    })
+    if (await _sendInviteRpc(email)) { input.value = ''; await loadSentInvites() }
+  } catch (err) {
+    console.error('[convites] invite_student:', err)
+    toast(inviteErrorMessage(null), 'error')
+  } finally {
+    btn.textContent = 'Enviar convite'; btn.disabled = false
+  }
+}
 
-    if (fErr) throw fErr
-    const found = (results || [])[0]
+async function resendInvite(id) {
+  const row = _sentInvites.find(r => r.id === id)
+  if (!row || !inviteResendState(row, Date.now()).enabled) return
+  if (await _sendInviteRpc(row.email)) await loadSentInvites()
+}
 
-    if (!found) {
-      toast('Nenhum aluno encontrado com esse e-mail.', 'error')
-      notifyPersonalEmail({ failed_email: email, reason: 'not_found' })
-      recordInAppNotification('vinculo_falhou', `Tentativa de vincular aluno com o e-mail ${email} falhou — verifique se esse aluno já criou uma conta no PersonalPro.`)
-      return
-    }
+async function cancelInvite(id) {
+  if (!_isUuid(id)) return
+  const { error } = await sb.rpc('cancel_invite', { p_id: id })
+  if (error) { toast(inviteErrorMessage(error), 'error'); return }
+  toast('Convite cancelado.', 'success')
+  await loadSentInvites()
+}
 
-    if (found.role !== 'student') {
-      toast('Esse e-mail pertence a uma conta de personal, não de aluno.', 'error')
-      notifyPersonalEmail({ failed_email: email, reason: 'wrong_role' })
-      recordInAppNotification('vinculo_falhou', `O e-mail ${email} pertence a uma conta de personal trainer, não de aluno — não foi possível vincular.`)
-      return
-    }
+// ── Aluno: tela "Meu Personal" ──
+const _personalNameById = {}
 
-    // E4: com a coluna archived_at, lê também se o vínculo está arquivado.
-    const archiveReady = _archiveColumnReady === true
-    const { data: existing } = await sb
-      .from('personal_students')
-      .select(archiveReady ? 'id, active, archived_at' : 'id, active')
-      .eq('personal_id', me.id)
-      .eq('student_id', found.id)
-      .maybeSingle()
+async function _fetchMyPersonals() {
+  const { data, error } = await sb.from('personal_students')
+    .select('personal_id, profiles!personal_students_personal_id_fkey(id, name, username, avatar_url)')
+    .eq('student_id', me.id)
+    .eq('active', true)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data || []).map(l => l.profiles).filter(Boolean)
+}
 
-    const plan = linkPlanFor(existing, archiveReady)
-    if (plan.action === 'already') { toast(`${found.name} já está vinculado à sua conta.`, 'info'); return }
-
-    // E4: vínculo ativo mas arquivado → só desarquiva (não é vínculo novo: sem e-mail nem
-    // notificação de "novo aluno").
-    if (plan.action === 'unarchive') {
-      const { data: rows, error: uErr } = await sb.from('personal_students')
-        .update(plan.patch).eq('id', existing.id).eq('personal_id', me.id).select('id')
-      if (uErr || !rows?.length) {
-        toast('Não foi possível desarquivar este aluno. Tente pela aba "Arquivados".', 'error')
-        return
-      }
-      toast(`${found.name} estava arquivado e voltou para a lista de alunos ativos.`, 'success')
-      input.value = ''
-      _studentsTab = 'ativos'
-      await renderStudents()
-      observeRevealElements()
-      return
-    }
-
-    // Vínculo inativo (desvinculado antes): reativar em vez de inserir novo. Se também estava
-    // arquivado, volta desarquivado (plan.patch inclui archived_at: null).
-    const { error: lErr } = existing
-      ? await sb.from('personal_students').update(plan.patch).eq('id', existing.id)
-      : await sb.from('personal_students').insert({ personal_id: me.id, student_id: found.id })
-
-    if (lErr) {
-      toast('Erro ao vincular: ' + lErr.message, 'error')
-      notifyPersonalEmail({ failed_email: found.email, reason: 'link_error' })
-      recordInAppNotification('vinculo_falhou', `Não foi possível concluir o vínculo com o aluno ${found.name} (${found.email}) devido a um erro técnico. Tente novamente.`)
-      return
-    }
-
-    // Notifica o personal por e-mail e in-app que o aluno foi vinculado
-    notifyPersonalEmail({ student_id: found.id })
-    recordInAppNotification('novo_aluno', `Aluno ${found.name} se cadastrou com o e-mail ${found.email}`)
-
-    toast(`${found.name} vinculado com sucesso!`, 'success')
-    input.value = ''
-    await renderStudents()
-    // renderStudents() fora do navigateTo: reativa a animação de entrada (.reveal), senão o
-    // formulário, a busca e os cards ficam com opacidade 0 até trocar de tela.
+async function renderMyPersonal(gen) {
+  const body = document.getElementById('my-personal-body')
+  if (!body) return
+  body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
+  try {
+    const [invRes, personals] = await Promise.all([sb.rpc('my_pending_invites'), _fetchMyPersonals()])
+    if (gen !== undefined && gen !== navGen) return
+    if (invRes.error) throw invRes.error
+    personals.forEach(p => { _personalNameById[p.id] = displayName(p) || 'Personal trainer' })
+    body.innerHTML = `
+      <div class="card reveal" style="max-width:640px;margin-bottom:1.5rem">
+        <div class="card-header" style="margin-bottom:.75rem">
+          <div>
+            <div class="section-label">Convites</div>
+            <div class="card-title">${icon('mail')} Convites pendentes</div>
+          </div>
+        </div>
+        <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:1rem">
+          Ao aceitar, o personal passa a ver seus treinos, seu perfil e suas avaliações. Você pode encerrar o vínculo quando quiser.
+        </p>
+        ${pendingInvitesHTML(invRes.data)}
+      </div>
+      <div class="card reveal" style="max-width:640px">
+        <div class="card-header" style="margin-bottom:.75rem">
+          <div>
+            <div class="section-label">Vínculo</div>
+            <div class="card-title">${icon('users')} Meu personal</div>
+          </div>
+        </div>
+        ${linkedPersonalsHTML(personals)}
+      </div>`
     observeRevealElements()
   } catch (err) {
-    toast('Erro ao vincular: ' + err.message, 'error')
-  } finally {
-    if (btn) { btn.textContent = 'Vincular'; btn.disabled = false }
+    console.error('[convites] renderMyPersonal:', err)
+    body.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('triangle-alert')}</div>
+      <p>Erro ao carregar convites e vínculo.</p>
+      <button class="btn btn-outline btn-sm" style="margin-top:.75rem" onclick="renderMyPersonal()">Tentar novamente</button></div>`
   }
+}
+
+async function respondInvite(id, accept) {
+  if (!_isUuid(id)) return
+  document.querySelectorAll(`.invite-row[data-invite-id="${id}"] button`).forEach(b => { b.disabled = true })
+  const { error } = await sb.rpc('respond_invite', { p_id: id, p_accept: !!accept })
+  if (error) {
+    toast(inviteErrorMessage(error), 'error')
+  } else {
+    toast(accept ? 'Convite aceito. O personal já pode acompanhar seus treinos.' : 'Convite recusado.', 'success')
+  }
+  refreshNotifBadge()
+  await renderMyPersonal()
+}
+
+function confirmEndLinkPersonal(personalId) {
+  if (!_isUuid(personalId)) return
+  const nome = _personalNameById[personalId] || 'seu personal'
+  _openUnlinkModal('student', personalId, nome)
 }
 
 function filterStudents(q) {
@@ -7956,21 +8163,6 @@ function _blockIfArchived(studentId) {
   return true
 }
 
-// @@archive-link-pure:begin
-// E4: o que o "Vincular" faz com o vínculo existente (já filtrado por personal e aluno).
-// insert = não existe; already = ativo e não arquivado; unarchive = ativo e arquivado;
-// reactivate = desvinculado (active false), voltando também desarquivado se estava arquivado.
-// Sem a coluna (archiveReady false), igual a antes: patch { active: true }.
-function linkPlanFor(existing, archiveReady) {
-  if (!existing) return { action: 'insert' }
-  const archived = archiveReady && !!existing.archived_at
-  if (existing.active === true) {
-    return archived ? { action: 'unarchive', patch: { archived_at: null } } : { action: 'already' }
-  }
-  return { action: 'reactivate', patch: archived ? { active: true, archived_at: null } : { active: true } }
-}
-// @@archive-link-pure:end
-
 // @@archive-sheet-pure:begin
 // Cabeçalho da ficha. Arquivado: selo + Desarquivar no lugar do Novo Treino, e o aviso de
 // só leitura. Ativo: exatamente o HTML de antes.
@@ -8119,7 +8311,7 @@ async function executeArchive() {
     // E3: desarquivou pela ficha → reabre a ficha (navigateTo já reativa as animações).
     if (backToSheet) { await fetchStudents(); openStudentSheet(target.id, target.name); return }
     await renderStudents()
-    // Mesmo motivo do addStudentByEmail: fora do navigateTo, reativa as animações de entrada.
+    // renderStudents() fora do navigateTo: reativa as animações de entrada (.reveal).
     observeRevealElements()
   } catch (err) {
     console.error('[executeArchive]', err?.message || err)
@@ -8135,13 +8327,22 @@ async function executeArchive() {
 let _unlinkStudentId   = null
 let _unlinkStudentName = null
 
-function confirmUnlinkStudent(studentId, studentName) {
-  _unlinkStudentId   = studentId
-  _unlinkStudentName = studentName
-  document.getElementById('unlink-modal-title').textContent = `Desvincular ${studentName}?`
-  document.getElementById('unlink-modal-body').textContent =
-    'Ele(a) deixará de aparecer na sua lista de alunos. O histórico e dados permanecem salvos e podem ser recuperados depois.'
+let _unlinkMode = 'personal'   // 'personal' encerra com um aluno; 'student' encerra com um personal
+
+function _openUnlinkModal(mode, otherId, otherName) {
+  _unlinkMode        = mode === 'student' ? 'student' : 'personal'
+  _unlinkStudentId   = otherId
+  _unlinkStudentName = otherName
+  document.getElementById('unlink-modal-title').textContent = `Encerrar vínculo com ${otherName}?`
+  document.getElementById('unlink-modal-body').textContent = _unlinkMode === 'student'
+    ? 'Esse personal deixa de ver seus treinos e seu perfil. Seu histórico continua salvo na sua conta. Para voltar, ele precisa enviar um novo convite e você aceitar.'
+    : 'O aluno sai da sua lista e você deixa de ver os treinos e o perfil dele. Os dados continuam salvos. Para voltar, envie um novo convite: o vínculo só volta quando o aluno aceitar.'
   document.getElementById('unlink-modal').style.display = 'flex'
+}
+
+function confirmUnlinkStudent(studentId, studentName) {
+  if (!_isUuid(studentId)) return
+  _openUnlinkModal('personal', studentId, studentName)
 }
 
 function closeUnlinkModal() {
@@ -8150,35 +8351,44 @@ function closeUnlinkModal() {
   _unlinkStudentName = null
 }
 
+// S15: encerra pela RPC end_link (active=false, registra quem e quando). O app não faz mais
+// UPDATE direto em personal_students.
 async function executeUnlink() {
   if (!_unlinkStudentId) return
-  const studentId   = _unlinkStudentId
-  const studentName = _unlinkStudentName
+  const otherId   = _unlinkStudentId
+  const otherName = _unlinkStudentName
+  const mode      = _unlinkMode
   const btn = document.getElementById('unlink-confirm-btn')
-  btn.textContent = 'Desvinculando…'; btn.disabled = true
+  btn.textContent = 'Encerrando…'; btn.disabled = true
 
-  const { error } = await sb.from('personal_students')
-    .update({ active: false })
-    .eq('personal_id', me.id)
-    .eq('student_id', studentId)
+  const { error } = await sb.rpc('end_link', { p_other: otherId })
 
-  btn.textContent = 'Desvincular'; btn.disabled = false
+  btn.textContent = 'Encerrar vínculo'; btn.disabled = false
 
-  if (error) { toast('Erro ao desvincular: ' + error.message, 'error'); return }
+  if (error) {
+    toast(error.code === 'P0002' ? 'Este vínculo já estava encerrado. Atualize a tela.' : 'Não foi possível encerrar o vínculo. Tente de novo.', 'error')
+    return
+  }
 
   closeUnlinkModal()
 
+  if (mode === 'student') {
+    toast(`Vínculo com ${otherName} encerrado.`, 'success')
+    await renderMyPersonal()
+    return
+  }
+
   // Remove o card do DOM
-  document.querySelector(`.student-card[data-student-id="${studentId}"]`)?.remove()
+  document.querySelector(`.student-card[data-student-id="${otherId}"]`)?.remove()
 
   // Atualiza o contador
   const countEl = document.getElementById('students-count-value')
   if (countEl) countEl.textContent = Math.max(0, parseInt(countEl.textContent || '0') - 1)
 
   // Atualiza array em memória
-  students = students.filter(s => s.id !== studentId)
+  students = students.filter(s => s.id !== otherId)
 
-  toast(`${studentName} foi desvinculado.`, 'success')
+  toast(`Vínculo com ${otherName} encerrado.`, 'success')
 }
 
 async function deleteRoutine(routineId, studentId, studentName) {

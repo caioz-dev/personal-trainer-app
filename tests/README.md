@@ -9,6 +9,7 @@ node tests/check-scripts.js       # node --check em cada <script> inline do inde
 node tests/pa-avaliacao.test.js   # avaliação física: fases 1, 2a, 2b, 2c, 2d e a página de fotos (3c)
 node tests/comp-metricas.test.js  # seletor volume / carga / repetições do gráfico "Previsto × Executado"
 node tests/pa-fotos.test.js       # fotos da avaliação (fase 3) e remoção por bucket da Guarda de dados
+node tests/convite.test.js        # convites de vínculo (S15): textos, reenvio em 7 dias, listas, sino e escape
 ```
 
 Cada arquivo imprime `N/N testes OK` e sai com código 1 se algum falhar.
@@ -32,3 +33,5 @@ A pasta `tests/` não vai para a Vercel: o `.vercelignore` é uma lista de permi
 `comp-metricas.test.js` extrai o bloco `// @@comp-metricas-pure` e confere volume (mesma conta de antes), carga (média ponderada pelas repetições e máxima), repetições, exercício não executado como ponto vazio, exercício por tempo, peso do corpo, valores inválidos sem `NaN` e as séries e dicas do gráfico.
 
 `pa-fotos.test.js` extrai os blocos `// @@pa-fotos-pure` e `// @@ret-pure` e confere a redução a 1600 px (inclusive 2000 medidas geradas), o caminho no bucket, a checagem do arquivo escolhido, a detecção de EXIF em JPEGs montados byte a byte no próprio teste (nenhuma foto real), a lista do modal, a grade 2×2 do PDF (anterior | atual) e o bucket de cada arquivo a apagar (coluna `purge_files.bucket` primeiro, depois o motivo do relatório; bucket desconhecido não apaga).
+
+`convite.test.js` extrai o bloco `// @@convite-pure` (mais `escHtml`, `_isUuid`, `avatarEl` e `displayName`) e confere a mensagem igual para qualquer e-mail, a mensagem do limite diário, o botão "Reenviar" travado com "Novo envio liberado em dd/mm" até 7 dias depois da linha, o cancelar só em convite aberto, a lista do personal sem revelar recusa ou conta, a tela do aluno (nome e avatar do personal, aceitar, recusar, encerrar), os rótulos novos do sino e o escape de todo texto do banco. Também confere que o app não grava mais direto em `personal_students` (nem `active`) e não chama `search_profile_by_email` nem o aviso `failed_email`.
