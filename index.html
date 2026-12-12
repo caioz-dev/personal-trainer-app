@@ -3057,6 +3057,28 @@
       body:has(> #apdf-root) > :not(#apdf-root) { display: none !important; }
       #apdf-root { position: static !important; left: auto !important; visibility: visible !important; width: 210mm; }
     }
+    /* ---- MEUS DADOS (LGPD L-C): folha clara, imprimível; na impressão só ela aparece ---- */
+    .mydata-overlay { position: fixed; inset: 0; z-index: 9500; overflow: auto; background: #f4f4f5; color: #111; }
+    .md-sheet { max-width: 800px; margin: 0 auto; padding: 1.25rem 1.25rem 3rem; background: #fff; min-height: 100%;
+                font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: .95rem; line-height: 1.45; }
+    .md-sheet h1 { font-size: 1.3rem; margin: .75rem 0 .25rem; color: #111; }
+    .md-sheet h2 { font-size: 1rem; margin: 0 0 .4rem; color: #111; border-bottom: 1px solid #ddd; padding-bottom: .2rem; }
+    .md-sheet ul { margin: 0; padding-left: 1.2rem; }
+    .md-sheet li { margin: .15rem 0; overflow-wrap: anywhere; }
+    .md-sec { margin: 1rem 0; break-inside: avoid-page; }
+    .md-meta, .md-vazio { color: #555; font-size: .85rem; margin: 0; }
+    .md-actions { display: flex; gap: .5rem; justify-content: flex-end; position: sticky; top: 0; background: #fff; padding: .25rem 0; }
+    .md-link { background: none; border: 0; padding: 0 0 0 .35rem; color: #1B4F9B; text-decoration: underline; cursor: pointer; font: inherit; }
+    @media print {
+      html:has(body > #mydata-overlay[style*="block"]), body:has(> #mydata-overlay[style*="block"]) {
+        background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important;
+      }
+      body:has(> #mydata-overlay[style*="block"]) { display: block !important; margin: 0 !important; padding: 0 !important; }
+      body:has(> #mydata-overlay[style*="block"])::before, body:has(> #mydata-overlay[style*="block"])::after { content: none !important; display: none !important; }
+      body:has(> #mydata-overlay[style*="block"]) > :not(#mydata-overlay) { display: none !important; }
+      #mydata-overlay { position: static !important; overflow: visible !important; background: #fff !important; }
+      .md-actions, .md-link { display: none !important; }
+    }
     /* ---- RELATÓRIOS (personal) ---- */
     .rep-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .75rem 1rem; align-items: end; }
     .rep-form .form-group { margin: 0; }
@@ -3878,6 +3900,9 @@
   </div>
 </div>
 
+<!-- Folha "Meus dados" (LGPD L-C): conteúdo só em memória, montado ao exportar -->
+<div id="mydata-overlay" class="mydata-overlay" style="display:none" role="dialog" aria-label="Meus dados"></div>
+
 <!-- Modal: notificações in-app -->
 <div id="notif-panel-overlay" class="routine-modal-overlay" style="display:none" onclick="if(event.target===this)closeNotifPanel()">
   <div class="routine-modal-card" style="max-width:440px;max-height:80vh;display:flex;flex-direction:column">
@@ -4310,6 +4335,7 @@ function resetAppState() {
     'body-data-modal', 'archive-modal', 'ret-modal']
     .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none' })
   _bodyDataPromptPending = false
+  closeMyDataSheet()   // LGPD L-C: a folha "Meus dados" (em memória) não passa para o próximo usuário
 
   // Toasts com "Tentar novamente" guardam closures do usuário anterior (ex.: saveLiveSet,
   // insertWorkoutExecutions com student_id dele) — clicar depois do login de outro usuário
@@ -5754,6 +5780,192 @@ function notifItemHTML(n) {
       </div>`
 }
 // @@convite-pure:end
+
+// @@export-pure:begin
+// LGPD L-C, "Baixar meus dados": funções puras (testadas em Node, tests/export.test.js).
+// Todo texto que vem do banco passa por escHtml. Os arquivos só abrem por URL assinada de
+// 10 minutos, gerada no clique e nunca guardada.
+const EXPORT_LIMIT_MSG = 'Você acabou de gerar seus dados. Aguarde 1 minuto e tente de novo.'
+const EXPORT_ERR_MSG   = 'Não foi possível gerar seus dados agora. Tente novamente em instantes.'
+const EXPORT_FILE_ERR  = 'Não foi possível abrir o arquivo agora. Tente novamente em instantes.'
+const EXPORT_SIGNED_SECONDS = 600
+const EXPORT_BUCKETS = {
+  'physical-assessments': /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/,
+  'assessment-photos':    /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/,
+}
+const EXPORT_INVITE_STATUS = { pending: 'pendente', accepted: 'aceito', declined: 'recusado',
+                               cancelled: 'cancelado', expired: 'expirado' }
+
+function exportErrorMessage(err) {
+  return err && err.code === 'PT429' ? EXPORT_LIMIT_MSG : EXPORT_ERR_MSG
+}
+
+// Nome com a data local: meus-dados-personalpro-AAAA-MM-DD.json
+function exportFileName(d = new Date()) {
+  const p = n => String(n).padStart(2, '0')
+  return `meus-dados-personalpro-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`
+}
+
+// Só abre arquivo de bucket conhecido e com caminho no formato do app.
+function exportFileOk(a) {
+  if (!a || typeof a !== 'object') return false
+  const re = Object.prototype.hasOwnProperty.call(EXPORT_BUCKETS, a.bucket) ? EXPORT_BUCKETS[a.bucket] : null
+  return !!re && re.test(String(a.caminho || ''))
+}
+
+// "2026-12-12" ou ISO com hora -> "12/12/2026" (data local); vazio -> "—"
+function exportDate(s) {
+  if (!s) return '—'
+  const str = String(s)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) { const [y, m, d] = str.split('-'); return `${d}/${m}/${y}` }
+  const t = new Date(str)
+  if (isNaN(t)) return '—'
+  const p = n => String(n).padStart(2, '0')
+  return `${p(t.getDate())}/${p(t.getMonth() + 1)}/${t.getFullYear()}`
+}
+
+function _exArr(x) { return Array.isArray(x) ? x : [] }
+function _exNum(v, unit) { return (v === null || v === undefined || v === '') ? '—' : `${escHtml(v)}${unit ? ' ' + unit : ''}` }
+
+// Folha "Meus dados": resumo por seção, imprimível. Recebe o jsonb de export_my_data.
+function myDataSheetHTML(d) {
+  d = d && typeof d === 'object' ? d : {}
+  const perfil = d.perfil || {}, ficha = d.ficha || null
+  const sec = (titulo, corpo) => `<section class="md-sec"><h2>${escHtml(titulo)}</h2>${corpo}</section>`
+  const vazio = txt => `<p class="md-vazio">${escHtml(txt)}</p>`
+  const lista = itens => itens.length ? `<ul>${itens.map(i => `<li>${i}</li>`).join('')}</ul>` : ''
+
+  const vinculos = _exArr(d.vinculos).map(v =>
+    `<strong>${escHtml(v.personal || 'Personal')}</strong>: desde ${exportDate(v.desde)}, ` +
+    (v.ativo ? 'ativo' : `encerrado${v.encerrado_em ? ' em ' + exportDate(v.encerrado_em) : ''}`) +
+    (v.arquivado_em ? ' (arquivado)' : ''))
+  const convites = _exArr(d.convites).map(c =>
+    `<strong>${escHtml(c.personal || 'Personal')}</strong>: ${escHtml(EXPORT_INVITE_STATUS[c.status] || c.status || '—')}, recebido em ${exportDate(c.criado_em)}`)
+  const rotinas = _exArr(d.rotinas).map(r =>
+    `<strong>${escHtml(r.nome || 'Rotina')}</strong>: ${exportDate(r.inicio)} a ${exportDate(r.fim)}` +
+    (r.personal ? ` · ${escHtml(r.personal)}` : ''))
+  const treinos = _exArr(d.treinos).map(w =>
+    `<strong>${escHtml(w.nome || 'Treino')}</strong>: ${exportDate(w.data)}, ${_exArr(w.exercicios).length} exercício(s)` +
+    (w.criado_por === 'aluno' ? ' · criado por você' : ''))
+  const execs = _exArr(d.execucoes)
+  const datasExec = execs.map(e => e && e.executed_at).filter(Boolean).sort()
+  const avals = _exArr(d.avaliacoes).map(a =>
+    `<strong>${escHtml(a.titulo || 'Avaliação')}</strong>: ${exportDate(a.data)}, ` +
+    `${a.tipo === 'exame_sangue' ? 'exame' : 'avaliação física'}, ${_exArr(a.medidas).length} medida(s)` +
+    (a.relatorio ? ', com relatório' : '') + (a.personal ? ` · ${escHtml(a.personal)}` : ''))
+  const arquivos = _exArr(d.arquivos).map((a, i) => {
+    const nome = a.tipo === 'foto' ? `Foto (${escHtml(a.pose || 'outra')})` : 'PDF'
+    const btn = exportFileOk(a)
+      ? `<button type="button" class="md-link" onclick="openMyDataFile(${i})">Abrir (link de 10 min)</button>`
+      : '<span class="md-vazio">indisponível</span>'
+    return `${nome} de <strong>${escHtml(a.titulo || 'Avaliação')}</strong> ${btn}`
+  })
+
+  return `
+  <div class="md-sheet">
+    <div class="md-actions">
+      <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Imprimir</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeMyDataSheet()">Fechar</button>
+    </div>
+    <h1>Meus dados · PersonalPro</h1>
+    <p class="md-meta">Gerado em ${exportDate(d.gerado_em)}. O arquivo JSON baixado tem todos os detalhes.</p>
+    ${sec('Perfil', lista([
+      `Nome: ${escHtml(perfil.nome || '—')}`,
+      `Usuário: ${escHtml(perfil.usuario || '—')}`,
+      `E-mail: ${escHtml(perfil.email || '—')}`,
+      `Conta criada em ${exportDate(perfil.conta_criada_em)}`]))}
+    ${sec('Ficha', ficha ? lista([
+      `Idade: ${_exNum(ficha.idade, 'anos')}`, `Altura: ${_exNum(ficha.altura_cm, 'cm')}`,
+      `Peso: ${_exNum(ficha.peso_kg, 'kg')}`, `Atualizada em ${exportDate(ficha.atualizada_em)}`]) : vazio('Sem ficha.'))}
+    ${sec(`Vínculos com personal (${vinculos.length})`, vinculos.length ? lista(vinculos) : vazio('Nenhum.'))}
+    ${sec(`Convites recebidos (${convites.length})`, convites.length ? lista(convites) : vazio('Nenhum.'))}
+    ${sec(`Rotinas (${rotinas.length})`, rotinas.length ? lista(rotinas) : vazio('Nenhuma.'))}
+    ${sec(`Treinos (${treinos.length})`, treinos.length ? lista(treinos) : vazio('Nenhum.'))}
+    ${sec('Execuções e autoavaliações', lista([
+      `${execs.length} registro(s) de execução` + (datasExec.length ? `, de ${exportDate(datasExec[0])} a ${exportDate(datasExec[datasExec.length - 1])}` : ''),
+      `${_exArr(d.autoavaliacoes).length} autoavaliação(ões) de treino`]))}
+    ${sec(`Avaliações publicadas (${avals.length})`, avals.length ? lista(avals) : vazio('Nenhuma.'))}
+    ${sec(`Arquivos (${arquivos.length})`, arquivos.length ? lista(arquivos) : vazio('Nenhum.'))}
+    ${_exArr(d.observacoes).length ? sec('Observações', lista(_exArr(d.observacoes).map(o => escHtml(o)))) : ''}
+  </div>`
+}
+// @@export-pure:end
+
+// "Baixar meus dados" (LGPD L-C): a RPC export_my_data devolve só os dados do próprio aluno.
+// Nada fica no navegador: o JSON vira download e a folha "Meus dados" vive só em memória
+// (some ao fechar e no logout).
+let _myDataExport = null
+let _myDataBusy   = false
+
+function _downloadJson(data, name) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const url  = URL.createObjectURL(blob)
+  const a    = document.createElement('a')
+  a.href = url; a.download = name; a.rel = 'noopener'
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function exportMyData() {
+  if (_myDataBusy || profile?.role !== 'student') return
+  _myDataBusy = true
+  const setBtn = busy => {
+    const b = document.getElementById('mydata-btn')
+    if (b) { b.disabled = busy; b.textContent = busy ? 'Gerando…' : 'Baixar meus dados' }
+  }
+  setBtn(true)
+  try {
+    const { data, error } = await sb.rpc('export_my_data')
+    if (error) {
+      toast(exportErrorMessage(error), error.code === 'PT429' ? 'info' : 'error')
+      console.error('[exportMyData]', error.code || 'erro')
+      return
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) { toast(EXPORT_ERR_MSG, 'error'); return }
+    _downloadJson(data, exportFileName())
+    _myDataExport = data
+    openMyDataSheet()
+  } catch (e) {
+    toast(EXPORT_ERR_MSG, 'error')
+    console.error('[exportMyData]', e?.code || 'rede')
+  } finally {
+    _myDataBusy = false
+    setBtn(false)
+  }
+}
+
+function openMyDataSheet() {
+  const el = document.getElementById('mydata-overlay')
+  if (!el || !_myDataExport) return
+  el.innerHTML = myDataSheetHTML(_myDataExport)
+  el.style.display = 'block'
+  el.scrollTop = 0
+}
+
+function closeMyDataSheet() {
+  const el = document.getElementById('mydata-overlay')
+  if (el) { el.style.display = 'none'; el.innerHTML = '' }
+  _myDataExport = null
+}
+
+// Abre a aba antes do await (senão o bloqueador de pop-up barra) e só depois aponta para a
+// URL assinada de 10 minutos. As policies de storage do aluno decidem se o arquivo abre.
+async function openMyDataFile(i) {
+  const a = _exArr(_myDataExport?.arquivos)[i]
+  if (!exportFileOk(a)) { toast(EXPORT_FILE_ERR, 'error'); return }
+  const win = window.open('about:blank', '_blank')
+  if (!win) { toast('Permita pop-ups deste site para abrir o arquivo.', 'error'); return }
+  try { win.opener = null } catch {}
+  try {
+    const { data, error } = await sb.storage.from(a.bucket).createSignedUrl(a.caminho, EXPORT_SIGNED_SECONDS)
+    if (error || !data?.signedUrl) throw error || new Error('sem url')
+    win.location.href = data.signedUrl
+  } catch (e) {
+    try { win.close() } catch {}
+    toast(EXPORT_FILE_ERR, 'error')
+    console.error('[openMyDataFile]', e?.statusCode || e?.code || 'erro')
+  }
+}
 
 let _sentInvites = []
 
@@ -8613,7 +8825,21 @@ async function renderProfile() {
           </div>
           <button type="submit" id="prof-btn" class="btn btn-primary" style="margin-top:.5rem">Salvar</button>
         </form>
-      </div>`
+      </div>
+      ${profile.role === 'student' ? `
+      <div class="card reveal" style="max-width:480px;margin-top:1rem">
+        <div class="card-header">
+          <div>
+            <div class="section-label">Privacidade</div>
+            <div class="card-title">${icon('file-down')} Meus dados</div>
+          </div>
+        </div>
+        <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:1rem">
+          Baixe uma cópia dos seus dados (perfil, ficha, treinos, execuções e avaliações publicadas) em um arquivo JSON,
+          com um resumo para imprimir. Fotos e PDFs das avaliações abrem por links que valem 10 minutos.
+        </p>
+        <button type="button" id="mydata-btn" class="btn btn-outline btn-sm" onclick="exportMyData()">Baixar meus dados</button>
+      </div>` : ''}`
     observeRevealElements()
   } catch (err) {
     body.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('triangle-alert')}</div>
@@ -13659,7 +13885,8 @@ const _RELOAD_BLOCKING_OVERLAYS = ['execution-overlay', 'live-execution-overlay'
   'review-modal', 'comparison-modal', 'timer-modal-overlay', 'password-reset-overlay', 'manual-exec-modal-overlay',
   'routine-modal', 'unlink-modal', 'body-data-modal', 'bulk-delete-modal', 'dup-modal-overlay',
   'dup-routine-modal-overlay', 'reorder-modal-overlay', 'replicate-modal-overlay', 'tpl-folder-modal',
-  'tpl-move-modal', 'use-tpl-modal', 'pa-modal', 'pa-review-modal', 'pa-compare-modal', 'archive-modal']
+  'tpl-move-modal', 'use-tpl-modal', 'pa-modal', 'pa-review-modal', 'pa-compare-modal', 'archive-modal',
+  'mydata-overlay']
 function _hasWorkInProgress() {
   if (timerInterval || currentWorkoutData || _execPhase || _pendingExecutionsSave) return true
   if (_liveSessionId || _liveTimerInterval) return true
