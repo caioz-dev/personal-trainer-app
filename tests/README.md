@@ -10,6 +10,7 @@ node tests/pa-avaliacao.test.js   # avaliação física: fases 1, 2a, 2b, 2c, 2d
 node tests/comp-metricas.test.js  # seletor volume / carga / repetições do gráfico "Previsto × Executado"
 node tests/pa-fotos.test.js       # fotos da avaliação (fase 3) e remoção por bucket da Guarda de dados
 node tests/convite.test.js        # convites de vínculo (S15): textos, reenvio em 7 dias, listas, sino e escape
+node tests/lgpd.test.js           # LGPD L-A: cadastro sem idade, altura e peso no Auth; modal grava na ficha
 ```
 
 Cada arquivo imprime `N/N testes OK` e sai com código 1 se algum falhar.
