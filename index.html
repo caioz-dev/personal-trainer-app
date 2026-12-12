@@ -3147,20 +3147,6 @@
           <label>Senha</label>
           <input id="s-pass" type="password" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" required>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem">
-          <div class="form-group">
-            <label>Idade</label>
-            <input id="s-age" type="number" class="form-control" placeholder="anos" min="1" max="120" step="1" required>
-          </div>
-          <div class="form-group">
-            <label>Altura</label>
-            <input id="s-height" type="number" class="form-control" placeholder="cm" min="50" max="250" step="1" required>
-          </div>
-          <div class="form-group">
-            <label>Peso</label>
-            <input id="s-weight" type="number" class="form-control" placeholder="kg" min="1" max="500" step="0.1" required>
-          </div>
-        </div>
         <button id="signup-btn" type="submit" class="btn btn-primary btn-block">Criar Conta</button>
       </form>
 
@@ -4792,13 +4778,11 @@ async function doSignup(e) {
   // Validado antes do signUp: com erro aqui, a conta nem chega a ser criada.
   if (name.length > 80) { setMsg('O nome pode ter no máximo 80 caracteres.'); btn.textContent = 'Criar Conta'; btn.disabled = false; return }
   if (username && username.length > USERNAME_MAX) { setMsg(`O nome de usuário pode ter no máximo ${USERNAME_MAX} caracteres.`); btn.textContent = 'Criar Conta'; btn.disabled = false; return }
-  const body    = readBodyData('s-age', 's-height', 's-weight')
-  const bodyErr = validateBodyData(body)
-  if (bodyErr) { setMsg(bodyErr); btn.textContent = 'Criar Conta'; btn.disabled = false; return }
-
   // V01: os dados do cadastro vão em options.data (raw_user_meta_data). Com a confirmação de
   // e-mail ligada não há sessão aqui, e o gatilho on_auth_user_created do banco cria profiles
   // (sempre aluno) e student_profiles a partir deles, validando cada campo.
+  // LGPD L-A: idade, altura e peso (dado de saúde) NÃO vão mais para o cadastro do Auth. A ficha
+  // nasce vazia e a janela "Complete seu perfil" do 1º login grava os 3 em student_profiles.
   // _signupInProgress: com a confirmação desligada, o signUp devolve sessão e dispara o boot()
   // antes dos inserts abaixo; o boot não deve acusar "perfil não encontrado" nesse intervalo.
   let authResult
@@ -4807,7 +4791,7 @@ async function doSignup(e) {
     authResult = await withSlowFeedback(sb.auth.signUp({
       email, password: pass,
       options: {
-        data: { name, username, age: body.age, height_cm: body.height, weight_kg: body.weight },
+        data: { name, username },
         emailRedirectTo: _emailRedirectTo()
       }
     }))
@@ -4818,14 +4802,14 @@ async function doSignup(e) {
     return
   }
   try {
-    await _finishSignup(authResult, { name, username, email, role, body })
+    await _finishSignup(authResult, { name, username, email, role })
   } finally {
     _signupInProgress = false
     btn.textContent = 'Criar Conta'; btn.disabled = false
   }
 }
 
-async function _finishSignup(authResult, { name, username, email, role, body }) {
+async function _finishSignup(authResult, { name, username, email, role }) {
 
   const { data, error } = authResult
   if (error) { setMsg(xlErr(error.message)); return }
@@ -4859,11 +4843,10 @@ async function _finishSignup(authResult, { name, username, email, role, body }) 
     setMsg('Conta criada, mas erro ao salvar perfil: ' + (usernameErrMsg(pe) || pe.message), 'error')
     return
   }
-  // Depois do profiles (FK). Se falhar, a conta segue válida: a janela "Complete seu
-  // perfil" do login cobra os dados de novo.
+  // Depois do profiles (FK). Ficha vazia (LGPD L-A): a janela "Complete seu perfil" do
+  // login pede idade, altura e peso. Se falhar, a conta segue válida (o modal faz upsert).
   const { error: spErr } = await sb.from('student_profiles').insert({
-    student_id: userId, age: body.age, height_cm: body.height, weight_kg: body.weight,
-    updated_at: new Date().toISOString()
+    student_id: userId, updated_at: new Date().toISOString()
   })
   if (spErr && spErr.code !== '23505') console.error('[doSignup] student_profiles falhou:', spErr.message)
 
