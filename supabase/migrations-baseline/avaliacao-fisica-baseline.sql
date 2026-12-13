@@ -7,7 +7,7 @@
 -- Reconstruido em 2026-12-09 a partir de consulta SOMENTE DE LEITURA aos
 -- catalogos do Postgres (pg_catalog, information_schema, pg_policies,
 -- pg_get_functiondef, pg_get_constraintdef, pg_indexes, storage.buckets),
--- rodada pelo Caio no SQL Editor. Nenhuma linha de dados foi lida.
+-- rodada pelo dono do projeto no SQL Editor. Nenhuma linha de dados foi lida.
 --
 -- Atualizado em 2026-12-09, apos a Fase 1 (registro manual, rascunho/publicar,
 -- sexo/idade/objetivo/avaliador, indices e Rikli & Jones), com os mesmos
@@ -25,12 +25,22 @@
 -- guarda o corpo de algumas com CRLF; aqui ficam com LF).
 -- Policies 7b e 8b: expressoes copiadas como o pg_policies devolve.
 --
+-- Atualizado em 2026-12-13 com SELECTs de catalogo via MCP (so leitura:
+-- pg_class.relacl, pg_attribute.attacl, information_schema/pg_attribute,
+-- pg_constraint, pg_indexes, pg_policies, pg_get_functiondef, pg_proc.proacl,
+-- pg_get_triggerdef; nenhuma linha de dado). Entram as secoes 10 a 13:
+-- S15 (link_invites, personal_students com ended_at/ended_by, 7 RPCs, etapa 2
+-- de grants e policies), L-A (handle_new_user), L-C (export_requests e
+-- export_my_data) e lote 2 (avatars_select_own, TRUNCATE revogado nas 3
+-- tabelas de template). Funcoes conferidas por md5 contra o banco.
+--
 -- Este arquivo documenta o banco; ele NAO e uma migration. Nao rodar.
 -- A ordem e a forma (CREATE TABLE com constraints separadas) foram montadas a
 -- partir dos metadados e podem diferir do DDL original que criou os objetos.
 --
 -- Fora deste retrato (referenciados, mas nao capturados pela consulta):
---   public.personal_students, public.profiles, bucket avatars (so as policies).
+--   public.profiles, bucket avatars (so as policies), tabelas de template (so
+--   os grants, secao 13). public.personal_students entra na secao 10.
 -- purge_log.id: bigint GENERATED ALWAYS AS IDENTITY (pg_attribute.attidentity
 -- = 'a', sequencia public.purge_log_id_seq), conferido em 2026-12-09.
 -- Privilegio por coluna (secao 4): lido de attacl.
@@ -899,6 +909,664 @@ begin
   return old;
 end
 $function$;
+
+
+-- ── 10. S15: vinculo por convite com aceite (2026-12-12/13) ─────────────────
+
+-- 10a. personal_students (estado completo; ended_at e ended_by entraram no S15)
+create table public.personal_students (
+  id           uuid                     not null default gen_random_uuid(),
+  personal_id  uuid                     not null,
+  student_id   uuid                     not null,
+  created_at   timestamp with time zone          default now(),
+  active       boolean                  not null default true,
+  archived_at  timestamp with time zone,
+  ended_at     timestamp with time zone,
+  ended_by     uuid
+);
+
+alter table public.personal_students
+  add constraint personal_students_pkey PRIMARY KEY (id);
+alter table public.personal_students
+  add constraint personal_students_personal_id_student_id_key UNIQUE (personal_id, student_id);
+alter table public.personal_students
+  add constraint personal_students_personal_id_fkey FOREIGN KEY (personal_id) REFERENCES profiles(id) ON DELETE CASCADE;
+alter table public.personal_students
+  add constraint personal_students_student_id_fkey FOREIGN KEY (student_id) REFERENCES profiles(id) ON DELETE CASCADE;
+-- ended_by: sem FK, sem default. Sem gatilhos na tabela.
+
+alter table public.personal_students enable row level security;   -- force = false
+
+-- 10b. link_invites (RLS ligada, SEM policies, SEM grants para anon/authenticated:
+-- so as RPCs SECURITY DEFINER da secao 10d leem e gravam)
+create table public.link_invites (
+  id            uuid                     not null default gen_random_uuid(),
+  personal_id   uuid                     not null,
+  email_norm    text                     not null,
+  status        text                     not null default 'pending'::text,
+  created_at    timestamp with time zone not null default now(),
+  expires_at    timestamp with time zone not null default (now() + '14 days'::interval),
+  responded_at  timestamp with time zone,
+  cancelled_at  timestamp with time zone,
+  accepted_by   uuid
+);
+
+alter table public.link_invites
+  add constraint link_invites_pkey PRIMARY KEY (id);
+alter table public.link_invites
+  add constraint link_invites_personal_id_fkey FOREIGN KEY (personal_id) REFERENCES profiles(id) ON DELETE CASCADE;
+alter table public.link_invites
+  add constraint link_invites_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES profiles(id) ON DELETE SET NULL;
+alter table public.link_invites
+  add constraint link_invites_email_check CHECK (((email_norm = lower(btrim(email_norm))) AND ((length(email_norm) >= 6) AND (length(email_norm) <= 254)) AND (email_norm ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'::text)));
+alter table public.link_invites
+  add constraint link_invites_expiry_check CHECK ((expires_at > created_at));
+alter table public.link_invites
+  add constraint link_invites_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'accepted'::text, 'declined'::text])));
+
+CREATE INDEX link_invites_email_pending ON public.link_invites USING btree (email_norm) WHERE (status = 'pending'::text);
+CREATE UNIQUE INDEX link_invites_open_key ON public.link_invites USING btree (personal_id, email_norm) WHERE (status = ANY (ARRAY['pending'::text, 'declined'::text]));
+CREATE INDEX link_invites_personal_created ON public.link_invites USING btree (personal_id, created_at);
+
+alter table public.link_invites enable row level security;   -- force = false
+-- relacl: {postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+revoke all on table public.link_invites from public, anon, authenticated;
+
+-- 10c. ETAPA 2 (2026-12-12): personal_students so com leitura e arquivamento
+-- relacl: {postgres=arwdDxtm/postgres,anon=m/postgres,authenticated=rm/postgres,service_role=arwdDxtm/postgres}
+-- attacl: archived_at = {authenticated=w/postgres}; demais colunas sem attacl.
+-- (m = MAINTAIN, padrao do Supabase no PG17.) INSERT, UPDATE(active) e DELETE
+-- so pelas RPCs respond_invite e end_link.
+revoke insert, update, delete, truncate, references, trigger
+  on table public.personal_students from public, anon, authenticated;
+grant update (archived_at) on table public.personal_students to authenticated;
+
+-- Policies atuais (2; as de INSERT e DELETE foram removidas na etapa 2)
+create policy personal_students_select on public.personal_students
+  as permissive for select to public
+  using (((personal_id = auth.uid()) OR (student_id = auth.uid())));
+
+create policy "Personal atualiza seus vinculos" on public.personal_students
+  as permissive for update to authenticated
+  using (((personal_id = auth.uid()) AND active))
+  with check (((personal_id = auth.uid()) AND active));
+
+-- 10d. RPCs do S15. Todas SECURITY DEFINER, search_path = '' e dono postgres.
+-- Privilegio EXECUTE (proacl): postgres, authenticated, service_role
+-- (sem PUBLIC e sem anon), nas 7.
+CREATE OR REPLACE FUNCTION public.invite_student(p_email text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_me    uuid := auth.uid();
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_n     int;
+  v_sid   uuid;
+  v_row   public.link_invites%rowtype;
+begin
+  if v_me is null or coalesce(public.get_my_role(), '') <> 'personal' then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  if length(v_email) not between 6 and 254
+     or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+    raise exception 'e-mail inválido' using errcode = '22023';
+  end if;
+
+  -- Um convite por vez para o mesmo personal (limite sem corrida)
+  perform pg_advisory_xact_lock(hashtextextended('s15_invite:' || v_me::text, 0));
+
+  -- Limite diario, antes de qualquer consulta ao e-mail
+  select count(*) into v_n
+    from public.link_invites
+   where personal_id = v_me and created_at > now() - interval '24 hours';
+  if v_n >= 30 then
+    raise exception 'limite diário de convites atingido' using errcode = '54000';
+  end if;
+
+  -- O proprio e-mail: nada gravado, mesma resposta
+  if exists (select 1 from auth.users u where u.id = v_me and lower(btrim(u.email)) = v_email) then
+    return jsonb_build_object('ok', true);
+  end if;
+
+  -- Ja vinculado (o personal ja tem acesso: nao vaza nada novo)
+  select u.id into v_sid from auth.users u where lower(btrim(u.email)) = v_email limit 1;
+  if v_sid is not null and exists (
+       select 1 from public.personal_students ps
+        where ps.personal_id = v_me and ps.student_id = v_sid and ps.active) then
+    return jsonb_build_object('ok', true, 'already', true);
+  end if;
+
+  -- Convite aberto (pendente ou recusado): reconvite so depois de 7 dias
+  select * into v_row
+    from public.link_invites
+   where personal_id = v_me and email_norm = v_email and status in ('pending', 'declined')
+     for update;
+  if found then
+    if v_row.created_at > now() - interval '7 days' then
+      return jsonb_build_object('ok', true);
+    end if;
+    update public.link_invites
+       set status = 'pending', created_at = now(), expires_at = now() + interval '14 days',
+           responded_at = null, cancelled_at = null
+     where id = v_row.id;
+    return jsonb_build_object('ok', true);
+  end if;
+
+  insert into public.link_invites (personal_id, email_norm) values (v_me, v_email);
+  return jsonb_build_object('ok', true);
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.my_sent_invites()
+ RETURNS TABLE(id uuid, email text, situacao text, created_at timestamp with time zone, expires_at timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null or coalesce(public.get_my_role(), '') <> 'personal' then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  return query
+    select i.id, i.email_norm,
+           case
+             when i.status = 'accepted'       then 'aceito'
+             when i.cancelled_at is not null  then 'cancelado'
+             when i.expires_at > now()        then 'enviado'
+             else 'sem_resposta'
+           end,
+           i.created_at, i.expires_at
+      from public.link_invites i
+     where i.personal_id = auth.uid()
+     order by i.created_at desc
+     limit 200;
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.cancel_invite(p_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null or coalesce(public.get_my_role(), '') <> 'personal' then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  update public.link_invites
+     set cancelled_at = now()
+   where id = p_id
+     and personal_id = auth.uid()
+     and status in ('pending', 'declined')
+     and cancelled_at is null;
+  if not found then
+    raise exception 'convite não encontrado' using errcode = 'P0002';
+  end if;
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.my_pending_invites()
+ RETURNS TABLE(id uuid, personal_name text, personal_avatar_url text, created_at timestamp with time zone, expires_at timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_me    uuid := auth.uid();
+  v_email text;
+begin
+  if v_me is null or coalesce(public.get_my_role(), '') <> 'student' then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  select lower(btrim(u.email)) into v_email
+    from auth.users u where u.id = v_me and u.email_confirmed_at is not null;
+  if v_email is null then
+    return;                                  -- sem e-mail confirmado: nenhum convite
+  end if;
+  return query
+    select i.id, p.name, p.avatar_url, i.created_at, i.expires_at
+      from public.link_invites i
+      join public.profiles p on p.id = i.personal_id and p.role = 'personal'
+     where i.email_norm = v_email
+       and i.status = 'pending'
+       and i.cancelled_at is null
+       and i.expires_at > now()
+       and not exists (select 1 from public.personal_students ps
+                        where ps.personal_id = i.personal_id
+                          and ps.student_id = v_me and ps.active)
+     order by i.created_at desc;
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.pending_invites_count()
+ RETURNS integer
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select count(*)::int from public.my_pending_invites();
+$function$;
+
+CREATE OR REPLACE FUNCTION public.respond_invite(p_id uuid, p_accept boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_me    uuid := auth.uid();
+  v_email text;
+  v_conf  timestamptz;
+  v_inv   public.link_invites%rowtype;
+  v_name  text;
+begin
+  if v_me is null or coalesce(public.get_my_role(), '') <> 'student' then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  if p_accept is null then
+    raise exception 'resposta inválida' using errcode = '22023';
+  end if;
+  select lower(btrim(u.email)), u.email_confirmed_at into v_email, v_conf
+    from auth.users u where u.id = v_me;
+  if v_conf is null or v_email is null then
+    raise exception 'e-mail não confirmado' using errcode = '42501';
+  end if;
+
+  select * into v_inv from public.link_invites where id = p_id for update;
+  if not found
+     or v_inv.email_norm <> v_email
+     or v_inv.status <> 'pending'
+     or v_inv.cancelled_at is not null
+     or v_inv.expires_at <= now()
+     or not exists (select 1 from public.profiles p
+                     where p.id = v_inv.personal_id and p.role = 'personal') then
+    raise exception 'convite não encontrado ou expirado' using errcode = 'P0002';
+  end if;
+
+  if p_accept then
+    insert into public.personal_students as ps (personal_id, student_id, active)
+    values (v_inv.personal_id, v_me, true)
+    on conflict (personal_id, student_id) do update
+       set active      = true,
+           archived_at = case when ps.active then ps.archived_at else null end,
+           ended_at    = null,
+           ended_by    = null;
+    update public.link_invites
+       set status = 'accepted', responded_at = now(), accepted_by = v_me
+     where id = p_id;
+    select p.name into v_name from public.profiles p where p.id = v_me;
+    insert into public.notifications (personal_id, tipo, mensagem)
+    values (v_inv.personal_id, 'convite_aceito',
+            coalesce(nullif(btrim(v_name), ''), 'Um aluno')
+              || ' aceitou seu convite e agora aparece na sua lista de alunos.');
+  else
+    update public.link_invites
+       set status = 'declined', responded_at = now()
+     where id = p_id;
+  end if;
+  return jsonb_build_object('ok', true, 'accepted', p_accept);
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.end_link(p_other uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_me   uuid := auth.uid();
+  v_role text := coalesce(public.get_my_role(), '');
+  v_name text;
+begin
+  if v_me is null or v_role not in ('personal', 'student') then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  if v_role = 'personal' then
+    update public.personal_students
+       set active = false, ended_at = now(), ended_by = v_me
+     where personal_id = v_me and student_id = p_other and active;
+    if not found then
+      raise exception 'vínculo ativo não encontrado' using errcode = 'P0002';
+    end if;
+  else
+    update public.personal_students
+       set active = false, ended_at = now(), ended_by = v_me
+     where student_id = v_me and personal_id = p_other and active;
+    if not found then
+      raise exception 'vínculo ativo não encontrado' using errcode = 'P0002';
+    end if;
+    select p.name into v_name from public.profiles p where p.id = v_me;
+    insert into public.notifications (personal_id, tipo, mensagem)
+    values (p_other, 'vinculo_encerrado',
+            coalesce(nullif(btrim(v_name), ''), 'Um aluno')
+              || ' encerrou o vínculo com você. Para voltar a acompanhá-lo, envie um novo convite.');
+  end if;
+  return jsonb_build_object('ok', true);
+end
+$function$;
+
+revoke execute on function public.invite_student(text)          from public, anon;
+revoke execute on function public.my_sent_invites()             from public, anon;
+revoke execute on function public.cancel_invite(uuid)           from public, anon;
+revoke execute on function public.my_pending_invites()          from public, anon;
+revoke execute on function public.pending_invites_count()       from public, anon;
+revoke execute on function public.respond_invite(uuid, boolean) from public, anon;
+revoke execute on function public.end_link(uuid)                from public, anon;
+grant  execute on function public.invite_student(text)          to authenticated;
+grant  execute on function public.my_sent_invites()             to authenticated;
+grant  execute on function public.cancel_invite(uuid)           to authenticated;
+grant  execute on function public.my_pending_invites()          to authenticated;
+grant  execute on function public.pending_invites_count()       to authenticated;
+grant  execute on function public.respond_invite(uuid, boolean) to authenticated;
+grant  execute on function public.end_link(uuid)                to authenticated;
+
+
+-- ── 11. L-A: handle_new_user (versao atual, 2026-12-12) ─────────────────────
+-- Gatilho: CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users
+--          FOR EACH ROW EXECUTE FUNCTION handle_new_user()
+-- SECURITY DEFINER, search_path = '', dono postgres.
+-- Privilegio EXECUTE (proacl): postgres, service_role (sem authenticated/anon).
+-- O banco guarda o corpo com CRLF; aqui fica com LF (md5 conferido sem os CR).
+-- O app nao manda mais idade, altura e peso no cadastro (ficha nasce vazia);
+-- a funcao ainda aceita os campos se vierem, com validacao de faixa.
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  m      jsonb;
+  v_name text;
+  v_user text;
+  v_age  int;
+  v_h    numeric;
+  v_w    numeric;
+begin
+  m := case when jsonb_typeof(new.raw_user_meta_data) = 'object'
+            then new.raw_user_meta_data else '{}'::jsonb end;
+
+  -- Nome: sem caracteres de controle, até 80; vazio vira 'Aluno'.
+  v_name := btrim(left(btrim(regexp_replace(
+              left(coalesce(m->>'name', ''), 400), '[[:cntrl:]]', '', 'g')), 80));
+  if v_name = '' then v_name := 'Aluno'; end if;
+
+  -- Username: opcional, até 40; repetido (sem diferenciar maiúsculas) fica nulo.
+  v_user := btrim(regexp_replace(
+              left(coalesce(m->>'username', ''), 400), '[[:cntrl:]]', '', 'g'));
+  if v_user = '' or char_length(v_user) > 40 then v_user := null; end if;
+  if v_user is not null and exists (
+       select 1 from public.profiles p
+        where p.username is not null
+          and lower(btrim(p.username)) = lower(v_user)) then
+    v_user := null;
+  end if;
+
+  -- Corpo: texto curto, convertido; inválido ou fora da faixa fica nulo.
+  begin v_age := left(m->>'age', 20)::int;
+  exception when others then v_age := null; end;
+  begin v_h := round(left(m->>'height_cm', 20)::numeric, 1);
+  exception when others then v_h := null; end;
+  begin v_w := round(left(m->>'weight_kg', 20)::numeric, 1);
+  exception when others then v_w := null; end;
+  if not (v_age between 1 and 120) then v_age := null; end if;
+  if not (v_h between 50 and 250)   then v_h := null; end if;
+  if not (v_w between 1 and 500)    then v_w := null; end if;
+
+  begin
+    insert into public.profiles (id, name, role, email, username)
+    values (new.id, v_name, 'student', new.email, v_user)
+    on conflict (id) do nothing;
+  exception when unique_violation then
+    -- Corrida no username entre dois cadastros: grava sem ele.
+    insert into public.profiles (id, name, role, email)
+    values (new.id, v_name, 'student', new.email)
+    on conflict (id) do nothing;
+  end;
+
+  -- Ficha física: se falhar, a conta segue válida (o app cobra os dados
+  -- na janela "Complete seu perfil" do login).
+  begin
+    insert into public.student_profiles (student_id, age, height_cm, weight_kg)
+    values (new.id, v_age, v_h, v_w)
+    on conflict (student_id) do nothing;
+  exception when others then
+    null;
+  end;
+
+  return new;
+end $function$;
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+
+-- ── 12. L-C: Baixar meus dados (2026-12-12) ─────────────────────────────────
+
+-- 12a. export_requests: limite de 1 exportacao por minuto por usuario.
+-- RLS ligada, SEM policies, SEM grants para anon/authenticated (so a RPC grava).
+create table public.export_requests (
+  user_id  uuid                     not null,
+  last_at  timestamp with time zone not null
+);
+
+alter table public.export_requests
+  add constraint export_requests_pkey PRIMARY KEY (user_id);
+alter table public.export_requests
+  add constraint export_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+alter table public.export_requests enable row level security;   -- force = false
+-- relacl: {postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+revoke all on table public.export_requests from public, anon, authenticated;
+
+-- 12b. export_my_data: SECURITY DEFINER, search_path = '', dono postgres.
+-- Privilegio EXECUTE (proacl): postgres, authenticated, service_role.
+-- So aluno (role = 'student'); 1 vez por minuto (PT429).
+CREATE OR REPLACE FUNCTION public.export_my_data()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_me    uuid := auth.uid();
+  v_role  text;
+  v_email text;
+  v_out   jsonb;
+begin
+  if v_me is null then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  select p.role into v_role from public.profiles p where p.id = v_me;
+  if coalesce(v_role, '') <> 'student' then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+
+  -- limite: grava a hora so se a ultima exportacao tiver 1 minuto ou mais (atomico)
+  insert into public.export_requests as er (user_id, last_at) values (v_me, now())
+  on conflict (user_id) do update set last_at = excluded.last_at
+   where er.last_at <= now() - interval '1 minute';
+  if not found then
+    raise exception 'limite de exportação: aguarde 1 minuto' using errcode = 'PT429';
+  end if;
+
+  select lower(btrim(u.email)) into v_email
+    from auth.users u where u.id = v_me and u.email_confirmed_at is not null;
+
+  with
+  vis as (   -- avaliacoes que o aluno ve hoje (mesma regra das policies *_student_select)
+    select pa.*
+      from public.physical_assessments pa
+     where pa.student_id = v_me
+       and pa.published_at is not null
+       and exists (select 1 from public.personal_students ps
+                    where ps.student_id = v_me and ps.personal_id = pa.personal_id
+                      and ps.active and ps.archived_at is null)
+  )
+  select jsonb_build_object(
+    'formato',   'personalpro-meus-dados-v1',
+    'gerado_em', now(),
+    'observacoes', jsonb_build_array(
+      'Avaliações: só as publicadas pelo personal com quem há vínculo ativo, como no app.',
+      'Arquivos: só caminho e dados; o app gera links temporários de 10 minutos.',
+      'Não inclui dados de outros alunos nem dados internos do personal.'),
+    'perfil', (
+      select jsonb_build_object(
+               'nome', p.name, 'usuario', p.username, 'email', p.email,
+               'foto_perfil', p.avatar_url, 'perfil_criado_em', p.created_at,
+               'conta_criada_em', u.created_at, 'email_confirmado_em', u.email_confirmed_at)
+        from public.profiles p join auth.users u on u.id = p.id
+       where p.id = v_me),
+    'ficha', (
+      select jsonb_build_object('idade', sp.age, 'altura_cm', sp.height_cm,
+                                'peso_kg', sp.weight_kg, 'atualizada_em', sp.updated_at)
+        from public.student_profiles sp where sp.student_id = v_me),
+    'vinculos', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'personal', pp.name, 'desde', ps.created_at, 'ativo', ps.active,
+               'arquivado_em', ps.archived_at, 'encerrado_em', ps.ended_at,
+               'encerrado_por', case when ps.ended_by is null then null
+                                     when ps.ended_by = v_me then 'aluno' else 'personal' end)
+               order by ps.created_at)
+        from public.personal_students ps
+        left join public.profiles pp on pp.id = ps.personal_id
+       where ps.student_id = v_me), '[]'::jsonb),
+    'convites', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'personal', pp.name, 'status', i.status, 'criado_em', i.created_at,
+               'expira_em', i.expires_at, 'respondido_em', i.responded_at,
+               'cancelado_em', i.cancelled_at)
+               order by i.created_at)
+        from public.link_invites i
+        left join public.profiles pp on pp.id = i.personal_id
+       where v_email is not null and i.email_norm = v_email), '[]'::jsonb),
+    'rotinas', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', r.id, 'nome', r.name, 'inicio', r.start_date, 'fim', r.end_date,
+               'visibilidade', r.show_to_student, 'instrucoes_gerais', r.general_instructions,
+               'criada_em', r.created_at, 'personal', pp.name)
+               order by r.created_at)
+        from public.routines r
+        left join public.profiles pp on pp.id = r.personal_id
+       where r.student_id = v_me), '[]'::jsonb),
+    'treinos', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', w.id, 'nome', w.name, 'data', w.date, 'fim', w.end_date,
+               'dia_semana', w.day_of_week, 'rotina_id', w.routine_id, 'notas', w.notes,
+               'criado_por', case when w.created_by = v_me then 'aluno' else 'personal' end,
+               'criado_em', w.created_at,
+               'exercicios', coalesce((
+                  select jsonb_agg(jsonb_build_object(
+                           'id', x.id, 'exercise_name', x.exercise_name, 'sets', x.sets,
+                           'weight_kg', x.weight_kg, 'reps', x.reps, 'volume', x.volume,
+                           'created_at', x.created_at, 'name', x.name, 'cadencia', x.cadencia,
+                           'tempo_descanso', x.tempo_descanso, 'exercise_type', x.exercise_type,
+                           'duration_min', x.duration_min, 'distance_km', x.distance_km,
+                           'speed_kmh', x.speed_kmh, 'pace', x.pace,
+                           'recovery_interval_min', x.recovery_interval_min,
+                           'recovery_speed_kmh', x.recovery_speed_kmh, 'hr_min', x.hr_min,
+                           'hr_max', x.hr_max, 'training_method', x.training_method,
+                           'method_description', x.method_description, 'position', x.position,
+                           'bodyweight', x.bodyweight, 'measure', x.measure,
+                           'hold_seconds', x.hold_seconds)
+                         order by x.position, x.created_at)
+                    from public.workout_exercises x where x.workout_id = w.id), '[]'::jsonb))
+               order by w.created_at)
+        from public.workouts w
+       where w.student_id = v_me), '[]'::jsonb),
+    'execucoes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', e.id, 'workout_id', e.workout_id, 'exercise_id', e.exercise_id,
+               'weight_executed', e.weight_executed,
+               'reps_executed', e.reps_executed, 'executed_at', e.executed_at,
+               'duration_executed_min', e.duration_executed_min,
+               'distance_executed_km', e.distance_executed_km,
+               'speed_executed_kmh', e.speed_executed_kmh, 'set_number', e.set_number,
+               'is_manual', e.is_manual, 'notes', e.notes, 'session_id', e.session_id,
+               'seconds_executed', e.seconds_executed,
+               'exercise_name_executed', e.exercise_name_executed,
+               'exercise_type_executed', e.exercise_type_executed,
+               'day_exercise_key', e.day_exercise_key, 'day_sets', e.day_sets,
+               'day_reps', e.day_reps, 'day_weight_kg', e.day_weight_kg,
+               'day_hold_seconds', e.day_hold_seconds)
+             order by e.executed_at, e.id)
+        from public.workout_executions e where e.student_id = v_me), '[]'::jsonb),
+    'autoavaliacoes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', rv.id, 'workout_id', rv.workout_id, 'feeling', rv.feeling,
+               'perceived_effort', rv.perceived_effort,
+               'notes', rv.notes, 'created_at', rv.created_at, 'session_id', rv.session_id)
+             order by rv.created_at, rv.id)
+        from public.workout_reviews rv where rv.student_id = v_me), '[]'::jsonb),
+    'avaliacoes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', v.id, 'titulo', v.title, 'tipo', v.kind, 'data', v.assessed_at,
+               'coletada_em', v.collected_at, 'laboratorio', v.lab, 'sexo', v.sex,
+               'idade_na_avaliacao', v.age_at_assessment, 'objetivo', v.objetivo,
+               'avaliador', v.avaliador, 'publicada_em', v.published_at,
+               'personal', pp.name,
+               'medidas', coalesce((
+                  select jsonb_agg(jsonb_build_object(
+                           'grp', m.grp, 'key', m.key, 'label', m.label, 'value', m.value,
+                           'unit', m.unit, 'position', m.position, 'created_at', m.created_at,
+                           'value_text', m.value_text, 'qualifier', m.qualifier,
+                           'qual_value', m.qual_value, 'ref_low', m.ref_low, 'ref_high', m.ref_high,
+                           'ref_text', m.ref_text, 'prev_value', m.prev_value, 'prev_date', m.prev_date)
+                         order by m.grp, m.position, m.key)
+                    from public.assessment_measurements m
+                   where m.assessment_id = v.id and m.student_id = v_me), '[]'::jsonb),
+               'relatorio', (
+                  select jsonb_build_object('secoes', ar.sections, 'origem', ar.source,
+                                            'confirmado_em', ar.confirmed_at)
+                    from public.assessment_reports ar
+                   where ar.assessment_id = v.id and ar.student_id = v_me))
+               order by v.assessed_at, v.created_at)
+        from vis v
+        left join public.profiles pp on pp.id = v.personal_id), '[]'::jsonb),
+    'arquivos', coalesce((
+      select jsonb_agg(a.j order by a.ord1, a.ord2)
+        from (
+          select v.assessed_at ord1, 0 ord2,
+                 jsonb_build_object('tipo', 'pdf_avaliacao', 'bucket', 'physical-assessments',
+                   'caminho', v.file_path, 'avaliacao_id', v.id, 'titulo', v.title,
+                   'pose', null, 'largura_px', null, 'altura_px', null, 'bytes', null,
+                   'autorizada_em', null) j
+            from vis v where v.file_path is not null
+          union all
+          select v.assessed_at, 1,
+                 jsonb_build_object('tipo', 'foto', 'bucket', 'assessment-photos',
+                   'caminho', ap.file_path, 'avaliacao_id', v.id, 'titulo', v.title,
+                   'pose', ap.pose, 'largura_px', ap.width_px, 'altura_px', ap.height_px,
+                   'bytes', ap.bytes, 'autorizada_em', ap.autorizado_em)
+            from vis v
+            join public.assessment_photos ap on ap.assessment_id = v.id and ap.student_id = v_me
+           where ap.autorizado_em is not null
+        ) a), '[]'::jsonb)
+  ) into v_out;
+
+  return v_out;
+end
+$function$;
+
+revoke execute on function public.export_my_data() from public, anon;
+grant  execute on function public.export_my_data() to authenticated;
+
+
+-- ── 13. Lote 2 (2026-12) ────────────────────────────────────────────────────
+
+-- 13a. Bucket avatars: cada usuario le a propria pasta (alem do avatars_public_select).
+create policy avatars_select_own on storage.objects
+  as permissive for select to authenticated
+  using (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text)));
+
+-- 13b. TRUNCATE revogado nas 3 tabelas de template (resto dos grants mantido).
+-- relacl das 3: {postgres=arwdDxtm/postgres,authenticated=arwdxtm/postgres,service_role=arwdDxtm/postgres}
+-- (authenticated sem D = sem TRUNCATE; anon sem grant.)
+revoke truncate on table public.template_folders, public.workout_templates, public.template_exercises
+  from authenticated;
 
 -- ============================================================================
 -- FIM - REFERENCIA, NAO REAPLICAR

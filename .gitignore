@@ -5,3 +5,4 @@ backup-policies.sql
 supabase/.temp/
 backup-policies-*.sql
 SEGURANCA-*.md
+.claude/
