@@ -11,6 +11,7 @@ node tests/comp-metricas.test.js  # seletor volume / carga / repetições do gr�
 node tests/pa-fotos.test.js       # fotos da avaliação (fase 3) e remoção por bucket da Guarda de dados
 node tests/convite.test.js        # convites de vínculo (S15): textos, reenvio em 7 dias, listas, sino e escape
 node tests/lgpd.test.js           # LGPD L-A: cadastro sem idade, altura e peso no Auth; modal grava na ficha
+node tests/export.test.js         # LGPD L-C: "Baixar meus dados" (mensagens, arquivo, folha, links de 10 min e escape)
 ```
 
 Cada arquivo imprime `N/N testes OK` e sai com código 1 se algum falhar.
