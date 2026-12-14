@@ -15,6 +15,14 @@ const EMAIL_RE  = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,24}$/i
 // Ex.: supabase secrets set SIGNUP_NOTIFY_PERSONAL_EMAIL=personal@exemplo.com
 const SIGNUP_RECIPIENT_ENV = 'SIGNUP_NOTIFY_PERSONAL_EMAIL'
 
+// B-P13a: chaves novas do Supabase. SUPABASE_PUBLISHABLE_KEYS e SUPABASE_SECRET_KEYS são JSON
+// {"nome": "chave"}; usamos a "default". Sem a chave, lança erro dentro do try: 500, nada enviado.
+function newKey(env: string): string {
+  const k = JSON.parse(Deno.env.get(env) ?? '{}')?.default
+  if (typeof k !== 'string' || !k) throw new Error(`${env} sem chave default`)
+  return k
+}
+
 function json(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 }
@@ -80,13 +88,13 @@ serve(async (req) => {
     if (!authHeader) return json(401, { error: 'unauthorized' })
 
     // Quem chama vem só do JWT
-    const sbAuth = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!,
+    const sbAuth = createClient(Deno.env.get('SUPABASE_URL')!, newKey('SUPABASE_PUBLISHABLE_KEYS'),
       { global: { headers: { Authorization: authHeader } } })
     const { data: { user } } = await sbAuth.auth.getUser()
     if (!user) return json(401, { error: 'unauthorized' })
 
     const body = await req.json().catch(() => ({}))
-    const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const sb = createClient(Deno.env.get('SUPABASE_URL')!, newKey('SUPABASE_SECRET_KEYS'))
 
     // ── Modo new_signup: aviso de cadastro, antes de qualquer vínculo ──────────────
     // Só o próprio aluno, uma vez por conta. Nome e e-mail vêm do perfil no banco;
