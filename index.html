@@ -5748,6 +5748,7 @@ function makeInvitePoller(env) {
 // @@convite-pure:begin
 const INVITE_RESEND_DAYS = 7
 const INVITE_DAY_LIMIT   = 30
+const INVITE_HOUR_LIMIT  = 10
 const INVITE_OK_MSG      = 'Convite enviado. Se o e-mail for de um aluno, ele verá o convite ao entrar no app (vale por 14 dias).'
 const INVITE_ALREADY_MSG = 'Esse aluno já está na sua lista.'
 const INVITE_SITUACOES = {
@@ -5768,6 +5769,8 @@ function fmtDiaMes(iso, comAno) {
 // Mensagem do erro das RPCs de convite (err.code = SQLSTATE devolvido pelo PostgREST).
 function inviteErrorMessage(err) {
   const code = err?.code || ''
+  if (code === '54000' && (err?.hint === 'hora' || /hora/.test(err?.message || '')))
+    return `Você atingiu o limite de ${INVITE_HOUR_LIMIT} convites por hora. Tente de novo mais tarde.`
   if (code === '54000') return `Você atingiu o limite de ${INVITE_DAY_LIMIT} convites em 24 horas. Tente de novo mais tarde.`
   if (code === '22023') return 'E-mail inválido. Confira e tente de novo.'
   if (code === '42501') return 'Sem permissão para esta ação.'
@@ -5781,8 +5784,9 @@ function inviteResultMessage(data) {
   return data?.already ? INVITE_ALREADY_MSG : INVITE_OK_MSG
 }
 
-// Situações em que existe convite aberto (o reenvio renova essa mesma linha).
-function _inviteAberto(row) { return !!row && row.situacao !== 'aceito' }
+// Situações em que existe convite aberto (o reenvio renova essa mesma linha). Cancelado não
+// trava: o servidor reabre a linha na hora (e o my_sent_invites nem devolve cancelados).
+function _inviteAberto(row) { return !!row && row.situacao !== 'aceito' && row.situacao !== 'cancelado' }
 
 // Botão "Reenviar": travado até 7 dias depois do created_at da própria linha (mesma regra do
 // servidor, que responde "ok" sem fazer nada antes disso).

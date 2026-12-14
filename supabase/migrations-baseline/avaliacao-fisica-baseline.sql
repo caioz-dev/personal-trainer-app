@@ -34,6 +34,13 @@
 -- export_my_data) e lote 2 (avatars_select_own, TRUNCATE revogado nas 3
 -- tabelas de template). Funcoes conferidas por md5 contra o banco.
 --
+-- Atualizado em 2026-12-14: invite_student (convite cancelado pelo personal
+-- reabre na hora; limite de 10 por hora alem dos 30 em 24 h; recusado mantem a
+-- trava de 7 dias) e my_sent_invites (sem cancelados). Copiadas do
+-- pg_get_functiondef e conferidas por md5: invite_student d6cdd50a...1558,
+-- my_sent_invites c6bdecd3...b84b. Grants iguais aos de antes (authenticated,
+-- postgres e service_role; sem PUBLIC e sem anon).
+--
 -- Este arquivo documenta o banco; ele NAO e uma migration. Nao rodar.
 -- A ordem e a forma (CREATE TABLE com constraints separadas) foram montadas a
 -- partir dos metadados e podem diferir do DDL original que criou os objetos.
@@ -1018,12 +1025,19 @@ begin
   -- Um convite por vez para o mesmo personal (limite sem corrida)
   perform pg_advisory_xact_lock(hashtextextended('s15_invite:' || v_me::text, 0));
 
-  -- Limite diario, antes de qualquer consulta ao e-mail
+  -- Limites, antes de qualquer consulta ao e-mail: 10 por hora e 30 em 24 horas.
+  -- Linha reaberta tem created_at novo e entra na conta.
+  select count(*) into v_n
+    from public.link_invites
+   where personal_id = v_me and created_at > now() - interval '1 hour';
+  if v_n >= 10 then
+    raise exception 'limite de convites por hora atingido' using errcode = '54000', hint = 'hora';
+  end if;
   select count(*) into v_n
     from public.link_invites
    where personal_id = v_me and created_at > now() - interval '24 hours';
   if v_n >= 30 then
-    raise exception 'limite diário de convites atingido' using errcode = '54000';
+    raise exception 'limite diário de convites atingido' using errcode = '54000', hint = 'dia';
   end if;
 
   -- O proprio e-mail: nada gravado, mesma resposta
@@ -1039,13 +1053,16 @@ begin
     return jsonb_build_object('ok', true, 'already', true);
   end if;
 
-  -- Convite aberto (pendente ou recusado): reconvite so depois de 7 dias
+  -- Linha aberta (pendente ou recusada). Pendente cancelada pelo personal: reabre na hora.
+  -- Pendente nao cancelada ou recusada (cancelada ou nao): reconvite so depois de 7 dias,
+  -- com a mesma resposta (nao revela recusa).
   select * into v_row
     from public.link_invites
    where personal_id = v_me and email_norm = v_email and status in ('pending', 'declined')
      for update;
   if found then
-    if v_row.created_at > now() - interval '7 days' then
+    if v_row.created_at > now() - interval '7 days'
+       and not (v_row.status = 'pending' and v_row.cancelled_at is not null) then
       return jsonb_build_object('ok', true);
     end if;
     update public.link_invites
@@ -1070,17 +1087,18 @@ begin
   if auth.uid() is null or coalesce(public.get_my_role(), '') <> 'personal' then
     raise exception 'sem permissão' using errcode = '42501';
   end if;
+  -- Cancelados nao voltam para o app (as linhas continuam no banco).
   return query
     select i.id, i.email_norm,
            case
-             when i.status = 'accepted'       then 'aceito'
-             when i.cancelled_at is not null  then 'cancelado'
-             when i.expires_at > now()        then 'enviado'
+             when i.status = 'accepted' then 'aceito'
+             when i.expires_at > now()  then 'enviado'
              else 'sem_resposta'
            end,
            i.created_at, i.expires_at
       from public.link_invites i
      where i.personal_id = auth.uid()
+       and i.cancelled_at is null
      order by i.created_at desc
      limit 200;
 end
