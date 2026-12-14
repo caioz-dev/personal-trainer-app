@@ -4095,7 +4095,10 @@ const SUPA_KEY = 'sb_publishable_th1jCRE6Qsu8BxwqmvVT6A_5ntI91lI'
 async function authHeader() {
   const { data } = await sb.auth.getSession()
   const token = data?.session?.access_token
-  return 'Bearer ' + (token || SUPA_KEY)
+  // P13: sem sessão não chama a edge function. A publishable key não é JWT e não pode ir
+  // como Bearer; o erro cai no .catch de quem chamou (console.warn) e nada é enviado.
+  if (!token) throw new Error('sem sessão: notificação não enviada')
+  return 'Bearer ' + token
 }
 
 let sb, me, profile, students = [], archivedStudents = [], chart = null, sheetChart = null, progressChart = null
