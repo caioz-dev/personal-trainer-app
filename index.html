@@ -4262,6 +4262,7 @@ function _clearPasswordFields() {
 
 function resetAppState() {
   _clearSchemaRetry()   // S10: nova tentativa da checagem de colunas é da sessão anterior
+  stopInvitePoll()      // consulta periódica de convites é da sessão anterior
   // Timer: cancela interval ativo e fecha overlays relacionados
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null }
   timerSeconds = 0
@@ -4495,6 +4496,7 @@ async function boot() {
   }
   profile = data
   buildSidebar()
+  startInvitePoll()   // só aluno; para personal garante o timer parado
   _notifySignupOnce()   // V01: aviso de cadastro ao personal no primeiro login do aluno
   document.getElementById('boot-loading').style.display = 'none'
   document.getElementById('auth-section').style.display = 'none'
@@ -4904,6 +4906,7 @@ async function doLogout() {
   clearLiveExecutionState()
   clearWorkoutFormState()
   clearManualExecutionState()
+  stopInvitePoll()
   await sb.auth.signOut()
   // Depois do signOut: o SIGNED_OUT roda resetAppState, que esvazia #toasts — mostrado antes,
   // o aviso sumiria na hora. Aqui ele aparece por cima da tela de login.
@@ -4975,11 +4978,17 @@ function buildSidebar() {
 // ─────────────────────────────────────────────
 // NOTIFICAÇÕES IN-APP (redundância ao e-mail de novo aluno vinculado)
 // ─────────────────────────────────────────────
+// Aluno: devolve { count, prev, status, error } para a consulta periódica de convites (prev é a
+// contagem anterior desta sessão, null na primeira). Quem só quer o sino ignora o retorno.
+let _inviteCountSeen = null
 async function refreshNotifBadge() {
   if (!profile || (profile.role !== 'personal' && profile.role !== 'student')) return
-  let count, error
+  const uid = me?.id
+  let count, error, status
   if (profile.role === 'student') {
-    ({ data: count, error } = await sb.rpc('pending_invites_count'))
+    ({ data: count, error, status } = await sb.rpc('pending_invites_count'))
+    if (!me || me.id !== uid) return   // saiu ou trocou de conta durante a chamada
+    if (error) { console.warn('[notifications] refreshNotifBadge:', error); return { status, error } }
   } else {
     ({ count, error } = await sb.from('notifications')
       .select('id', { count: 'exact', head: true })
@@ -4988,14 +4997,64 @@ async function refreshNotifBadge() {
   }
   if (error) { console.warn('[notifications] refreshNotifBadge:', error); return }
 
-  const badgeEl = document.getElementById('notif-bell-badge')
-  if (!badgeEl) return
-  if (count > 0) {
-    badgeEl.textContent = count > 99 ? '99+' : String(count)
-    badgeEl.style.display = 'flex'
-  } else {
-    badgeEl.style.display = 'none'
+  let result
+  if (profile.role === 'student') {
+    const prev = _inviteCountSeen
+    if (Number.isFinite(count)) _inviteCountSeen = count
+    result = { count, prev, status }
   }
+  const badgeEl = document.getElementById('notif-bell-badge')
+  if (badgeEl) {
+    if (count > 0) {
+      badgeEl.textContent = count > 99 ? '99+' : String(count)
+      badgeEl.style.display = 'flex'
+    } else {
+      badgeEl.style.display = 'none'
+    }
+  }
+  return result
+}
+
+// Consulta periódica de convites do aluno (bloco @@convite-poll-pure). Um poller só, para o app
+// todo; os listeners de visibilidade são registrados uma vez e não fazem nada com ele parado.
+const _invitePoller = makeInvitePoller({
+  setInterval: (fn, ms) => setInterval(fn, ms),
+  clearInterval: id => clearInterval(id),
+  now: () => Date.now(),
+  isVisible: () => document.visibilityState === 'visible',
+  isActive: () => !!me && profile?.role === 'student',
+  tick: _invitePollTick,
+})
+let _invitePollListeners = false
+function startInvitePoll() {
+  if (profile?.role !== 'student') { stopInvitePoll(); return }
+  if (!_invitePollListeners) {
+    _invitePollListeners = true
+    document.addEventListener('visibilitychange', () => _invitePoller.onVisibility())
+    window.addEventListener('focus', () => _invitePoller.onVisibility())
+  }
+  _invitePoller.start()
+}
+function stopInvitePoll() {
+  _invitePoller.stop()
+  _inviteCountSeen = null
+}
+async function _invitePollTick() {
+  const uid = me?.id
+  const r = await refreshNotifBadge()
+  if (!r || !_invitePoller.isEnabled() || me?.id !== uid) return
+  if (r.error) {
+    // Erro: refreshNotifBadge já deu console.warn; tenta de novo no próximo ciclo.
+    // 401 sem sessão: para o timer (o SIGNED_OUT cuida do resto).
+    if (inviteIsAuthError(r.status, r.error)) {
+      const { data: { session } } = await sb.auth.getSession()
+      if (!session) stopInvitePoll()
+    }
+    return
+  }
+  const d = inviteCountDecision(r.prev, r.count)
+  if (d.toast) toast('Você recebeu um convite de personal', 'info')
+  if (d.changed && currentView === 'my-personal') _refreshMyPersonalQuiet(navGen)
 }
 
 async function openNotifPanel() {
@@ -5643,6 +5702,49 @@ async function renderRenewals(gen = 0) {
 // O vínculo só nasce ou volta pelo aceite (RPC respond_invite); o app não grava mais em
 // personal_students. Resposta do convite igual exista a conta ou não (não revela cadastro).
 // ─────────────────────────────────────────────
+// @@convite-poll-pure:begin
+// Convite em tempo quase real para o aluno: consulta pending_invites_count() a cada 30 s,
+// só com a aba visível e sessão ativa. Um único setInterval por vez; parado no logout e na
+// troca de usuário. Nunca consulta com intervalo menor que INVITE_POLL_MIN_GAP_MS, nem quando
+// a aba volta a aparecer (visibilitychange + focus disparam juntos).
+const INVITE_POLL_MS = 30000
+const INVITE_POLL_MIN_GAP_MS = INVITE_POLL_MS - 1000   // folga para o atraso natural do setInterval
+// prev null = primeira leitura da sessão: só marca a base, sem toast.
+function inviteCountDecision(prev, next) {
+  if (!Number.isFinite(next) || prev == null || !Number.isFinite(prev)) return { toast: false, changed: false }
+  return { toast: next > prev, changed: next !== prev }
+}
+function inviteIsAuthError(status, error) {
+  return status === 401 || /^PGRST30[123]$/.test(String(error?.code || ''))
+}
+// env: { setInterval, clearInterval, now, isVisible, isActive, tick }
+function makeInvitePoller(env) {
+  let timer = null, enabled = false, busy = false, lastAt = -Infinity
+  function clearTimer() { if (timer !== null) { env.clearInterval(timer); timer = null } }
+  async function run() {
+    if (!enabled || !env.isActive() || !env.isVisible()) return
+    if (busy || env.now() - lastAt < INVITE_POLL_MIN_GAP_MS) return
+    busy = true; lastAt = env.now()
+    try { await env.tick() } catch (e) { console.warn('[convites] consulta periodica:', e) } finally { busy = false }
+  }
+  return {
+    // A primeira leitura já foi feita (sino no buildSidebar): conta como a última consulta.
+    start() { clearTimer(); enabled = true; lastAt = env.now(); if (env.isVisible()) timer = env.setInterval(run, INVITE_POLL_MS) },
+    stop()  { clearTimer(); enabled = false; busy = false; lastAt = -Infinity },
+    // visibilitychange e focus: oculta pausa o timer; visível religa e consulta se a última passou de 29 s.
+    onVisibility() {
+      if (!enabled) return
+      if (!env.isVisible()) { clearTimer(); return }
+      if (timer === null) timer = env.setInterval(run, INVITE_POLL_MS)
+      return run()
+    },
+    run,
+    isRunning() { return timer !== null },
+    isEnabled() { return enabled },
+  }
+}
+// @@convite-poll-pure:end
+
 // @@convite-pure:begin
 const INVITE_RESEND_DAYS = 7
 const INVITE_DAY_LIMIT   = 30
@@ -6038,14 +6140,37 @@ async function _fetchMyPersonals() {
   return (data || []).map(l => l.profiles).filter(Boolean)
 }
 
-async function renderMyPersonal(gen) {
+// quiet (consulta periódica): sem spinner, sem animação de entrada, mantém o scroll e não
+// troca a tela no meio de um clique ou de uma resposta de convite em andamento.
+let _inviteRespondBusy = false
+function _myPersonalBusy(body) {
+  return _inviteRespondBusy || !!body.querySelector(':active')
+}
+function _refreshMyPersonalQuiet(gen, tries = 0) {
+  if (gen !== navGen || currentView !== 'my-personal') return
   const body = document.getElementById('my-personal-body')
   if (!body) return
-  body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
+  if (_myPersonalBusy(body)) {
+    // Tenta de novo em 2 s (até 5 vezes); navegar ou sair muda navGen e cancela.
+    if (tries < 5) setTimeout(() => _refreshMyPersonalQuiet(gen, tries + 1), 2000)
+    return
+  }
+  renderMyPersonal(gen, { quiet: true })
+}
+
+async function renderMyPersonal(gen, opts = {}) {
+  const body = document.getElementById('my-personal-body')
+  if (!body) return
+  const quiet = !!opts.quiet
+  if (!quiet) body.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
   try {
     const [invRes, personals] = await Promise.all([sb.rpc('my_pending_invites'), _fetchMyPersonals()])
     if (gen !== undefined && gen !== navGen) return
     if (invRes.error) throw invRes.error
+    // Na volta da rede o aluno pode ter começado um clique: no modo silencioso, deixa para o próximo ciclo.
+    if (quiet && _myPersonalBusy(body)) { _refreshMyPersonalQuiet(gen); return }
+    const mainEl = document.querySelector('.main-content')
+    const keepScroll = quiet ? { win: window.scrollY, main: mainEl ? mainEl.scrollTop : 0 } : null
     personals.forEach(p => { _personalNameById[p.id] = displayName(p) || 'Personal trainer' })
     body.innerHTML = `
       <div class="card reveal" style="max-width:640px;margin-bottom:1.5rem">
@@ -6069,8 +6194,14 @@ async function renderMyPersonal(gen) {
         </div>
         ${linkedPersonalsHTML(personals)}
       </div>`
+    if (keepScroll) {
+      body.querySelectorAll('.reveal').forEach(el => el.classList.add('is-visible'))
+      if (mainEl) mainEl.scrollTop = keepScroll.main
+      window.scrollTo(window.scrollX, keepScroll.win)
+    }
     observeRevealElements()
   } catch (err) {
+    if (quiet) { console.warn('[convites] renderMyPersonal (atualizacao automatica):', err); return }
     console.error('[convites] renderMyPersonal:', err)
     body.innerHTML = `<div class="empty-state"><div class="empty-icon">${icon('triangle-alert')}</div>
       <p>Erro ao carregar convites e vínculo.</p>
@@ -6081,7 +6212,11 @@ async function renderMyPersonal(gen) {
 async function respondInvite(id, accept) {
   if (!_isUuid(id)) return
   document.querySelectorAll(`.invite-row[data-invite-id="${id}"] button`).forEach(b => { b.disabled = true })
-  const { error } = await sb.rpc('respond_invite', { p_id: id, p_accept: !!accept })
+  _inviteRespondBusy = true
+  let error
+  try {
+    ({ error } = await sb.rpc('respond_invite', { p_id: id, p_accept: !!accept }))
+  } finally { _inviteRespondBusy = false }
   if (error) {
     toast(inviteErrorMessage(error), 'error')
   } else {
