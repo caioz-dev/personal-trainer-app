@@ -11,6 +11,14 @@ const FROM      = 'PersonalPro <aviso@notificacoes.drluangalvao.com.br>'
 const RECENT_MS = 10 * 60 * 1000   // só notifica treino criado há até 10 min
 const UUID_RE   = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// B-P13a: chaves novas do Supabase. SUPABASE_PUBLISHABLE_KEYS e SUPABASE_SECRET_KEYS são JSON
+// {"nome": "chave"}; usamos a "default". Sem a chave, lança erro dentro do try: 500, nada enviado.
+function newKey(env: string): string {
+  const k = JSON.parse(Deno.env.get(env) ?? '{}')?.default
+  if (typeof k !== 'string' || !k) throw new Error(`${env} sem chave default`)
+  return k
+}
+
 function json(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 }
@@ -48,7 +56,7 @@ serve(async (req) => {
     if (!authHeader) return json(401, { error: 'unauthorized' })
 
     // Quem chama vem só do JWT
-    const sbAuth = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!,
+    const sbAuth = createClient(Deno.env.get('SUPABASE_URL')!, newKey('SUPABASE_PUBLISHABLE_KEYS'),
       { global: { headers: { Authorization: authHeader } } })
     const { data: { user } } = await sbAuth.auth.getUser()
     if (!user) return json(401, { error: 'unauthorized' })
@@ -58,7 +66,7 @@ serve(async (req) => {
     const workoutId = body?.workout_id
     if (typeof workoutId !== 'string' || !UUID_RE.test(workoutId)) return json(400, { error: 'invalid_request' })
 
-    const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const sb = createClient(Deno.env.get('SUPABASE_URL')!, newKey('SUPABASE_SECRET_KEYS'))
 
     const { data: w } = await sb.from('workouts')
       .select('id, name, date, student_id, created_by, created_at').eq('id', workoutId).maybeSingle()
