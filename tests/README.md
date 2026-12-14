@@ -10,6 +10,7 @@ node tests/pa-avaliacao.test.js   # avaliação física: fases 1, 2a, 2b, 2c, 2d
 node tests/comp-metricas.test.js  # seletor volume / carga / repetições do gráfico "Previsto × Executado"
 node tests/pa-fotos.test.js       # fotos da avaliação (fase 3) e remoção por bucket da Guarda de dados
 node tests/convite.test.js        # convites de vínculo (S15): textos, reenvio em 7 dias, listas, sino e escape
+node tests/convite-poll.test.js   # convite em tempo quase real: timer único de 30 s, parado no logout e com a aba oculta
 node tests/lgpd.test.js           # LGPD L-A: cadastro sem idade, altura e peso no Auth; modal grava na ficha
 node tests/export.test.js         # LGPD L-C: "Baixar meus dados" (mensagens, arquivo, folha, links de 10 min e escape)
 ```
@@ -37,3 +38,5 @@ A pasta `tests/` não vai para a Vercel: o `.vercelignore` é uma lista de permi
 `pa-fotos.test.js` extrai os blocos `// @@pa-fotos-pure` e `// @@ret-pure` e confere a redução a 1600 px (inclusive 2000 medidas geradas), o caminho no bucket, a checagem do arquivo escolhido, a detecção de EXIF em JPEGs montados byte a byte no próprio teste (nenhuma foto real), a lista do modal, a grade 2×2 do PDF (anterior | atual) e o bucket de cada arquivo a apagar (coluna `purge_files.bucket` primeiro, depois o motivo do relatório; bucket desconhecido não apaga).
 
 `convite.test.js` extrai o bloco `// @@convite-pure` (mais `escHtml`, `_isUuid`, `avatarEl` e `displayName`) e confere a mensagem igual para qualquer e-mail, a mensagem do limite diário, o botão "Reenviar" travado com "Novo envio liberado em dd/mm" até 7 dias depois da linha, o cancelar só em convite aberto, a lista do personal sem revelar recusa ou conta, a tela do aluno (nome e avatar do personal, aceitar, recusar, encerrar), os rótulos novos do sino e o escape de todo texto do banco. Também confere que o app não grava mais direto em `personal_students` (nem `active`) e não chama `search_profile_by_email` nem o aviso `failed_email`.
+
+`convite-poll.test.js` extrai o bloco `// @@convite-poll-pure` e roda o poller com relógio, `setInterval` e aba falsos: consulta a cada 30 s, um único timer em login repetido e na troca de usuário, timer limpo no logout, nada de chamada com a aba oculta, consulta na volta da aba sem passar de uma a cada 29 s (visibilitychange + focus), erro segue no próximo ciclo, toast só quando a contagem sobe. Também confere no `index.html` que boot, `resetAppState` e `doLogout` ligam e param o poller e que a lista do Meu Personal é atualizada sem spinner e sem perder scroll ou clique.
