@@ -45,6 +45,12 @@ t('ja vinculado: texto proprio, sem falar de conta', () => {
 t('limite diario: mensagem propria com o numero 30', () => {
   const m = T.inviteErrorMessage({ code: '54000', message: 'limite diário de convites atingido' })
   assert.ok(/limite/.test(m) && /30/.test(m) && /24 horas/.test(m), m) })
+t('limite por hora: mensagem propria com o numero 10 (hint hora ou texto)', () => {
+  for (const e of [{ code: '54000', hint: 'hora', message: 'x' }, { code: '54000', message: 'limite de convites por hora atingido' }]) {
+    const m = T.inviteErrorMessage(e)
+    assert.ok(/10 convites por hora/.test(m) && !/24 horas/.test(m), m)
+  }
+  assert.ok(/24 horas/.test(T.inviteErrorMessage({ code: '54000', hint: 'dia', message: 'limite diário de convites atingido' }))) })
 t('erros: e-mail invalido, sem permissao, nao encontrado e generico', () => {
   assert.ok(/inválido/.test(T.inviteErrorMessage({ code: '22023' })))
   assert.ok(/permissão/.test(T.inviteErrorMessage({ code: '42501' })))
@@ -72,20 +78,22 @@ t('reenvio liberado exatamente aos 7 dias e depois (mesma regra do servidor)', (
   assert.strictEqual(T.inviteResendState(row(A, 'enviado', 7), AGORA).label, 'Reenviar')
   const quase = { ...row(A, 'enviado', 0), created_at: iso(AGORA - 7 * DIA + 1000) }
   assert.strictEqual(T.inviteResendState(quase, AGORA).enabled, false) })
-t('reenvio: cancelado segue a mesma regra; aceito nao mostra botao', () => {
-  assert.strictEqual(T.inviteResendState(row(A, 'cancelado', 1), AGORA).enabled, false)
-  assert.strictEqual(T.inviteResendState(row(A, 'cancelado', 9), AGORA).enabled, true)
+t('reenvio: cancelado e aceito nao mostram botao nem "Novo envio liberado"', () => {
+  for (const d of [0, 1, 9]) {
+    const st = T.inviteResendState(row(A, 'cancelado', d), AGORA)
+    assert.strictEqual(st.show, false); assert.ok(!/Novo envio/.test(st.label))
+  }
   assert.strictEqual(T.inviteResendState(row(A, 'aceito', 30), AGORA).show, false)
   assert.strictEqual(T.inviteResendState({ id: A, situacao: 'enviado', created_at: 'x' }, AGORA).enabled, false) })
 t('cancelar so para enviado e sem resposta', () => {
   assert.deepStrictEqual(['enviado', 'sem_resposta', 'cancelado', 'aceito'].map(s => T.inviteCanCancel({ situacao: s })),
     [true, true, false, false]) })
 t('formulario: e-mail com convite aberto recente avisa a data; liberado, aceito ou novo seguem', () => {
-  const rows = [row(A, 'enviado', 3, 'zz-a@example.invalid'), row(B, 'cancelado', 10, 'zz-b@example.invalid'),
+  const rows = [row(A, 'enviado', 3, 'zz-a@example.invalid'), row(B, 'cancelado', 1, 'zz-b@example.invalid'),
                 row(C, 'aceito', 1, 'zz-c@example.invalid')]
   const m = T.inviteFormPrecheck('  ZZ-A@Example.invalid ', rows, AGORA)
   assert.ok(m && m.includes('Novo envio liberado em ' + T.fmtDiaMes(iso(AGORA + 4 * DIA))), m)
-  assert.strictEqual(T.inviteFormPrecheck('zz-b@example.invalid', rows, AGORA), null)
+  assert.strictEqual(T.inviteFormPrecheck('zz-b@example.invalid', rows, AGORA), null, 'cancelado ontem: envia na hora')
   assert.strictEqual(T.inviteFormPrecheck('zz-c@example.invalid', rows, AGORA), null)
   assert.strictEqual(T.inviteFormPrecheck('zz-novo@example.invalid', rows, AGORA), null)
   assert.strictEqual(T.inviteFormPrecheck('', rows, AGORA), null) })
@@ -97,7 +105,8 @@ t('lista do personal: 4 situacoes com rotulo, datas e botoes certos', () => {
   assert.ok(out.includes(`cancelInvite('${A}')`) && out.includes(`cancelInvite('${B}')`))
   assert.ok(!out.includes(`cancelInvite('${C}')`) && !out.includes(`cancelInvite('${D}')`))
   assert.ok(out.includes(`resendInvite('${A}')" disabled>Novo envio liberado em`))
-  assert.ok(out.includes(`resendInvite('${B}')">Reenviar`) && out.includes(`resendInvite('${C}')">Reenviar`))
+  assert.ok(out.includes(`resendInvite('${B}')">Reenviar`))
+  assert.ok(!out.includes(`resendInvite('${C}')`), 'cancelado sem botao de reenvio')
   assert.ok(!out.includes(`resendInvite('${D}')`))
   assert.ok(out.includes('vale até'), 'validade so no enviado')
   assert.strictEqual((out.match(/vale até/g) || []).length, 1) })
