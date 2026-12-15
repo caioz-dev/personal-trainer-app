@@ -11,9 +11,10 @@ const FROM      = 'PersonalPro <aviso@notificacoes.drluangalvao.com.br>'
 const UUID_RE   = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL_RE  = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,24}$/i
 
-// B13: o personal que recebe o aviso de cadastro vem de secret, não do código.
-// Ex.: supabase secrets set SIGNUP_NOTIFY_PERSONAL_EMAIL=personal@exemplo.com
-const SIGNUP_RECIPIENT_ENV = 'SIGNUP_NOTIFY_PERSONAL_EMAIL'
+// P04: o aviso de cadastro vai só ao(s) personal(is) com convite pendente, válido e não
+// cancelado para o e-mail do aluno (RPC signup_notify_targets, só service_role, no máximo 5).
+// Sem convite, ninguém é avisado. O secret SIGNUP_NOTIFY_PERSONAL_EMAIL (destinatário fixo,
+// B13) deixou de ser lido.
 
 // B-P13a: chaves novas do Supabase. SUPABASE_PUBLISHABLE_KEYS e SUPABASE_SECRET_KEYS são JSON
 // {"nome": "chave"}; usamos a "default". Sem a chave, lança erro dentro do try: 500, nada enviado.
@@ -110,27 +111,41 @@ serve(async (req) => {
         .select('id, name, email, role').eq('id', user.id).maybeSingle()
       if (!me || me.role !== 'student') return json(403, { error: 'forbidden' })
 
-      // Destinatário antes do claim: falta de configuração não consome o envio único, e uma
-      // conta já avisada (skipped) só responde 200 se o secret existe e aponta para um
-      // personal — isso permite conferir a configuração sem enviar e-mail.
-      const recipientEmail = (Deno.env.get(SIGNUP_RECIPIENT_ENV) || '').trim().toLowerCase()
-      if (!recipientEmail) { console.error(`[${TAG}] new_signup: ${SIGNUP_RECIPIENT_ENV} não configurado`); return json(503, { error: 'not_configured' }) }
-      const { data: recipient } = await sb.from('profiles')
-        .select('id, name, email').ilike('email', recipientEmail).eq('role', 'personal').maybeSingle()
-      if (!recipient?.email) { console.error(`[${TAG}] new_signup: personal destinatário não encontrado`); return json(503, { error: 'not_configured' }) }
-
       // Conta já avisada pela versão anterior (marca em app_metadata, antes do V01).
       if (user.app_metadata?.signup_notified_at) return json(200, { ok: true, skipped: true })
 
       // Uma vez por conta: o claim grava a marca ANTES de enviar (UPDATE ... WHERE marca nula,
-      // atômico: duas chamadas simultâneas não passam as duas); se o envio falhar, a marca é
-      // desfeita (signup_notify_release) para permitir nova tentativa no próximo login.
+      // atômico: duas chamadas simultâneas não passam as duas); se nenhum envio der certo, a
+      // marca é desfeita (signup_notify_release) para permitir nova tentativa no próximo login.
       const { data: claimed, error: claimErr } = await sb.rpc('signup_notify_claim', { p_student_id: user.id })
       if (claimErr) { console.error(`[${TAG}] new_signup: falha no claim`, { user_id: user.id, code: claimErr.code }); return json(500, { error: 'internal_error' }) }
       if (claimed !== true) return json(200, { ok: true, skipped: true })
 
+      const release = async () => {
+        const { error: relErr } = await sb.rpc('signup_notify_release', { p_student_id: user.id })
+        if (relErr) console.error(`[${TAG}] new_signup: falha ao desfazer a marca`, { user_id: user.id, code: relErr.code })
+      }
+
+      // P04: destinatários = personais com convite pendente válido para o e-mail do aluno.
+      const { data: targets, error: tErr } = await sb.rpc('signup_notify_targets', { p_student_id: user.id })
+      if (tErr) { console.error(`[${TAG}] new_signup: falha ao buscar convites`, { user_id: user.id, code: tErr.code }); await release(); return json(500, { error: 'internal_error' }) }
+      const ids = (Array.isArray(targets) ? targets : [])
+        .map((t: unknown) => (typeof t === 'string' ? t : (t as Record<string, unknown>)?.signup_notify_targets))
+        .filter((t: unknown): t is string => typeof t === 'string' && UUID_RE.test(t))
+        .slice(0, 5)
+      // Sem convite: ninguém é avisado. A marca fica (não tenta de novo a cada login).
+      if (!ids.length) {
+        console.log(`[${TAG}] new_signup sem convite pendente: nenhum aviso`, { student_id: me.id })
+        return json(200, { ok: true, skipped: 'no_invite' })
+      }
+      const { data: recipients } = await sb.from('profiles')
+        .select('id, name, email').in('id', ids).eq('role', 'personal')
+
       const displayName = me.name || 'Aluno'
-      const html = emailShell('#567FFF', '#4ADE80', '🆕', 'Novo aluno se cadastrou no app', '#4ADE80', `
+      let sent = 0
+      for (const recipient of recipients || []) {
+        if (!recipient?.email) continue
+        const html = emailShell('#567FFF', '#4ADE80', '🆕', 'Novo aluno se cadastrou no app', '#4ADE80', `
       <p style="color:#edf1fa;line-height:1.7;margin:0 0 1.25rem;font-size:.95rem">
         Olá, <strong style="color:#F7F8FB">${escHtml(recipient.name || 'Personal')}</strong>! Um novo aluno acabou de se cadastrar no PersonalPro:
       </p>
@@ -143,24 +158,22 @@ serve(async (req) => {
         Nenhuma ação necessária ainda — isso é só um aviso de que a conta foi criada. Quando você vincular esse aluno pelo app, um segundo e-mail confirma o vínculo.
       </p>`)
 
-      const emailId = await sendEmail(recipient.email, 'Novo cadastro no PersonalPro', html, TAG)
-      if (!emailId) {
-        // Desfaz a marca para permitir nova tentativa
-        const { error: relErr } = await sb.rpc('signup_notify_release', { p_student_id: user.id })
-        if (relErr) console.error(`[${TAG}] new_signup: falha ao desfazer a marca`, { user_id: user.id, code: relErr.code })
-        return json(502, { error: 'email_failed' })
+        const emailId = await sendEmail(recipient.email, 'Novo cadastro no PersonalPro', html, TAG)
+        if (!emailId) continue
+        sent++
+
+        // Notificação in-app (o aluno não tem RLS para gravar notificação do personal)
+        const { error: notifErr } = await sb.from('notifications').insert({
+          personal_id: recipient.id,
+          tipo:        'novo_cadastro',
+          mensagem:    `Um novo aluno se cadastrou no PersonalPro: ${displayName} (${me.email})`,
+        })
+        if (notifErr) console.error(`[${TAG}] new_signup: falha ao gravar notificação`, { personal_id: recipient.id })
+        console.log(`[${TAG}] new_signup enviado`, { email_id: emailId, student_id: me.id, personal_id: recipient.id })
       }
 
-      // Notificação in-app (o aluno não tem RLS para gravar notificação do personal)
-      const { error: notifErr } = await sb.from('notifications').insert({
-        personal_id: recipient.id,
-        tipo:        'novo_cadastro',
-        mensagem:    `Um novo aluno se cadastrou no PersonalPro: ${displayName} (${me.email})`,
-      })
-      if (notifErr) console.error(`[${TAG}] new_signup: falha ao gravar notificação`, { personal_id: recipient.id })
-
-      console.log(`[${TAG}] new_signup enviado`, { email_id: emailId, student_id: me.id, personal_id: recipient.id })
-      return json(200, { ok: true })
+      if (!sent) { await release(); return json(502, { error: 'email_failed' }) }
+      return json(200, { ok: true, sent })
     }
 
     // ── Modos vínculo (sucesso/falha): o chamador é o personal, e o e-mail vai para ele ──
