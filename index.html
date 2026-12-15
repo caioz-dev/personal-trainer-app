@@ -1369,7 +1369,21 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     /* ---- TOASTS ---- */
-    .toast-wrap { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 9999; display: flex; flex-direction: column; gap: .5rem; }
+    /* A pilha não captura toque nos vãos (só os toasts e o "Limpar todas" recebem clique). */
+    .toast-wrap { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 9999; display: flex; flex-direction: column; gap: .5rem; pointer-events: none; }
+    .toast-wrap > * { pointer-events: auto; }
+    /* touch-action pan-y: o arrasto lateral vai para os pointer events; a rolagem vertical continua. */
+    .toast { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+    .toast-msg { flex: 1; min-width: 0; }
+    .toast-action { margin-left: .25rem; background: none; border: none; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; flex-shrink: 0; }
+    .toast-close { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem; line-height: 1; padding: .1rem .35rem; margin: -.25rem -.6rem -.25rem 0; border-radius: 6px; flex-shrink: 0; }
+    .toast-close:hover { color: var(--text-primary); }
+    .toast-close:focus-visible, .toast-action:focus-visible, .toast-clear-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .toast-clear-all { align-self: flex-end; background: rgba(10,14,28,0.95); color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: 999px; padding: .3rem .85rem; font: 600 .78rem 'Montserrat', system-ui, sans-serif; cursor: pointer; }
+    html.light .toast-clear-all { background: rgba(252, 253, 255, 0.98); }
+    /* Só no Registro ao vivo: espaço no fim do painel do tamanho da pilha, para rolar
+       "Adicionar exercício" e "Finalizar registro" acima dos toasts. */
+    #live-execution-overlay .execution-panel { padding-bottom: calc(2rem + var(--toast-stack-h, 0px)); }
 
     .toast {
       background: rgba(10,14,28,0.98);
@@ -3112,7 +3126,7 @@
 </head>
 <body>
 
-<div class="toast-wrap" id="toasts"></div>
+<div class="toast-wrap" id="toasts" role="status" aria-live="polite"></div>
 <div class="overlay" id="overlay" onclick="closeSidebar()"></div>
 
 <!-- ===================== BOOT LOADING ===================== -->
@@ -4364,7 +4378,8 @@ function resetAppState() {
   // insertWorkoutExecutions com student_id dele) — clicar depois do login de outro usuário
   // executaria a gravação com a sessão nova. Descarta todos.
   const toastsEl = document.getElementById('toasts')
-  if (toastsEl) toastsEl.innerHTML = ''
+  if (toastsEl) { for (const c of toastsEl.children) { c._closed = true; c._timer?.stop() } ; toastsEl.innerHTML = '' }
+  _toastSync()
 
   // Navegação
   historyCtx      = null
@@ -14096,33 +14111,140 @@ function rowMobileActionsHTML(w) {
     </div>`
 }
 
+// @@toast:begin
+// Toasts: todos têm "×", somem sozinhos (opts.autoCloseMs), fecham ao arrastar para o lado,
+// no máximo 3 visíveis e "Limpar todas" com 2 ou mais. O timer pausa com o dedo/mouse em
+// cima ou arrastando. A mensagem entra só como textContent (pode ter nome de aluno/treino).
+const TOAST_MAX      = 3
+const TOAST_SWIPE_PX = 60
+
+// Tempo automático: opts.autoCloseMs vence; sem ele, pelo tipo de ação.
+function toastAutoMs(type, opts = {}) {
+  const ms = Number(opts.autoCloseMs)
+  if (Number.isFinite(ms) && ms > 0) return ms
+  const label = String(opts.actionLabel || '')
+  if (!label)                   return 4000
+  if (/^Desfazer/.test(label))  return 8000
+  if (label === 'Entendi')      return 15000
+  if (type === 'error')         return 20000   // "Tentar novamente", "Tentar agora"
+  return 4000
+}
+
+function _toastLive(wrap) {
+  return Array.from(wrap?.children || []).filter(c => c.classList.contains('toast') && !c._closed)
+}
+
+// Botão "Limpar todas" (com 2 ou mais) e a altura da pilha em --toast-stack-h (usada só no
+// Registro ao vivo, para o fim da tela rolar acima dos toasts).
+function _toastSync() {
+  const wrap = document.getElementById('toasts')
+  if (!wrap) return
+  const live = _toastLive(wrap)
+  let clr = wrap.querySelector('.toast-clear-all')
+  if (live.length >= 2 && !clr) {
+    clr = document.createElement('button')
+    clr.type = 'button'
+    clr.className = 'toast-clear-all'
+    clr.textContent = 'Limpar todas'
+    clr.onclick = () => { _toastLive(wrap).forEach(t => closeToast(t)) }
+    wrap.insertBefore(clr, wrap.firstChild)
+  } else if (live.length < 2 && clr) {
+    clr.remove()
+  }
+  document.documentElement.style.setProperty('--toast-stack-h', live.length ? `${wrap.offsetHeight || 0}px` : '0px')
+}
+
+// dir: 1 sai para a direita, -1 para a esquerda.
+function closeToast(el, dir = 1) {
+  if (!el || el._closed) return
+  el._closed = true
+  el._timer?.stop()
+  el.style.transition = 'opacity .3s, transform .3s'
+  el.style.opacity    = '0'
+  el.style.transform  = `translateX(${dir < 0 ? '-' : ''}110%)`
+  setTimeout(() => { el.remove(); _toastSync() }, 300)
+  _toastSync()
+}
+
+// Timer que pausa e retoma guardando o tempo que falta.
+function _toastTimer(ms, onEnd) {
+  let left = ms, startedAt = 0, id = null, stopped = false
+  return {
+    start()  { if (id || stopped) return; startedAt = Date.now(); id = setTimeout(() => { id = null; onEnd() }, left) },
+    pause()  { if (!id) return; clearTimeout(id); id = null; left = Math.max(0, left - (Date.now() - startedAt)) },
+    stop()   { stopped = true; if (id) clearTimeout(id); id = null },
+    get running() { return !!id },
+    get left() { return id ? Math.max(0, left - (Date.now() - startedAt)) : left },
+  }
+}
+
 function toast(msg, type = 'info', opts = {}) {
+  const wrap = document.getElementById('toasts')
+  if (!wrap) return null
   const toastIcons = { success:'circle-check', error:'circle-x', info:'info' }
   const el = document.createElement('div')
   el.className = `toast ${type}`
-  el.innerHTML = `<span class="toast-icon">${icon(toastIcons[type] || 'info')}</span>`
+  el.innerHTML = `<span class="toast-icon">${icon(toastIcons[type] || 'info')}</span>`   // só o ícone (constante)
   const msgEl = document.createElement('span')
+  msgEl.className = 'toast-msg'
   msgEl.textContent = msg   // texto puro: a mensagem pode conter nome de aluno/treino
   el.appendChild(msgEl)
   if (opts.actionLabel && opts.onAction) {
     const btn = document.createElement('button')
     btn.type = 'button'
+    btn.className = 'toast-action'
     btn.textContent = opts.actionLabel
-    btn.style.cssText = 'margin-left:.75rem;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:0'
-    btn.onclick = () => { el.remove(); opts.onAction() }
+    btn.onclick = () => { closeToast(el); opts.onAction() }
     el.appendChild(btn)
   }
-  document.getElementById('toasts').appendChild(el)
-  // Toasts com ação (ex: "Tentar novamente") ficam visíveis até o usuário agir —
-  // fechar sozinho depois de poucos segundos derrubaria a única forma de reenviar dados que falharam.
-  if (opts.actionLabel) return
-  setTimeout(() => {
-    el.style.transition = 'opacity .3s, transform .3s'
-    el.style.opacity    = '0'
-    el.style.transform  = 'translateX(110%)'
-    setTimeout(() => el.remove(), 300)
-  }, 3500)
+  const x = document.createElement('button')
+  x.type = 'button'
+  x.className = 'toast-close'
+  x.setAttribute('aria-label', 'Fechar')
+  x.textContent = '×'
+  x.onclick = () => closeToast(el)
+  el.appendChild(x)
+
+  // Pausa enquanto o ponteiro está em cima (mouse) ou o dedo está pressionado/arrastando.
+  const timer = el._timer = _toastTimer(toastAutoMs(type, opts), () => closeToast(el))
+  let hover = false, down = false, x0 = 0, dx = 0, pid = null
+  const resume = () => { if (!hover && !down && !el._closed) timer.start() }
+  el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { hover = true; timer.pause() } })
+  el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { hover = false; resume() } })
+  el.addEventListener('pointerdown', e => {
+    if (el._closed || e.target?.closest?.('button')) return   // "×" e ação continuam clicáveis
+    down = true; pid = e.pointerId; x0 = e.clientX; dx = 0
+    timer.pause()
+    try { el.setPointerCapture?.(e.pointerId) } catch {}
+    el.style.transition = 'none'
+  })
+  el.addEventListener('pointermove', e => {
+    if (!down || e.pointerId !== pid) return
+    dx = e.clientX - x0
+    el.style.transform = `translateX(${dx}px)`
+    el.style.opacity   = String(Math.max(0.2, 1 - Math.abs(dx) / 200))
+  })
+  const release = e => {
+    if (!down || e.pointerId !== pid) return
+    down = false; pid = null
+    if (Math.abs(dx) >= TOAST_SWIPE_PX) { closeToast(el, dx < 0 ? -1 : 1); return }
+    el.style.transition = 'transform .2s, opacity .2s'
+    el.style.transform  = ''
+    el.style.opacity    = ''
+    resume()
+  }
+  el.addEventListener('pointerup', release)
+  el.addEventListener('pointercancel', release)
+
+  wrap.appendChild(el)
+  // Máximo de 3: o mais antigo sai.
+  const live = _toastLive(wrap)
+  while (live.length > TOAST_MAX) closeToast(live.shift())
+  timer.start()
+  _toastSync()
+  return el
 }
+// @@toast:end
 
 // ─────────────────────────────────────────────
 // VERIFICAÇÃO DE NOVA VERSÃO (version.json)
@@ -14212,6 +14334,7 @@ function _showUpdateToastWhenIdle() {
   const restTimerActive = Object.values(restTimers).some(rt => rt?.intervalId)
   if (restTimerActive) { setTimeout(_showUpdateToastWhenIdle, 5000); return }
   toast('Nova versão disponível', 'info', {
+    autoCloseMs: 15000,
     actionLabel: 'Atualizar',
     onAction: () => location.reload()
   })
@@ -21073,14 +21196,14 @@ let _schemaRetryTimer = null, _schemaRetryTry = 0, _schemaWarnEl = null
 function _clearSchemaRetry() {
   if (_schemaRetryTimer) { clearTimeout(_schemaRetryTimer); _schemaRetryTimer = null }
   _schemaRetryTry = 0
-  _schemaWarnEl?.remove(); _schemaWarnEl = null
+  if (_schemaWarnEl) closeToast(_schemaWarnEl)
+  _schemaWarnEl = null
 }
 
 function _scheduleSchemaRetry() {
   if (!_schemaWarnEl?.isConnected) {
-    toast('Falha de conexão ao carregar o app: peso corporal, tempo por série e "alterar só hoje" ficam indisponíveis até reconectar. Tentando de novo…',
+    _schemaWarnEl = toast('Falha de conexão ao carregar o app: peso corporal, tempo por série e "alterar só hoje" ficam indisponíveis até reconectar. Tentando de novo…',
       'error', { actionLabel: 'Tentar agora', onAction: () => { _schemaWarnEl = null; _schemaRetryNow() } })
-    _schemaWarnEl = document.getElementById('toasts')?.lastElementChild || null
   }
   if (_schemaRetryTimer || _schemaRetryTry >= SCHEMA_RETRY_MS.length) return
   _schemaRetryTimer = setTimeout(_schemaRetryNow, SCHEMA_RETRY_MS[_schemaRetryTry++])
@@ -21929,6 +22052,7 @@ function saveReviewWithRetry(payload) {
       } catch (err) {
         console.error('[submitReview]', err?.message || err)
         toast('Não foi possível salvar sua avaliação. Verifique sua conexão e tente novamente.', 'error', {
+          autoCloseMs: 30000,   // sem outro caminho: o modal já fechou e a Promise só resolve no sucesso
           actionLabel: 'Tentar novamente',
           onAction: attempt
         })
@@ -22157,6 +22281,7 @@ function saveWorkoutExecutions(workoutId) {
       } catch (err) {
         console.error('[saveWorkoutExecutions] erro ao checar execuções já existentes:', err?.message || err)
         toast('Não foi possível conferir os dados do seu treino. Verifique sua conexão e tente novamente.', 'error', {
+          autoCloseMs: 30000,   // sem outro caminho: "Fechar" do comparativo espera esta Promise
           actionLabel: 'Tentar novamente',
           onAction: attempt
         })
@@ -22211,6 +22336,7 @@ function insertWorkoutExecutions(records, { onConflict } = {}) {
       } catch (err) {
         console.error('[saveWorkoutExecutions] erro:', err?.message || err)
         toast('Não foi possível salvar os dados do seu treino. Verifique sua conexão e tente novamente.', 'error', {
+          autoCloseMs: 30000,   // sem outro caminho: "Fechar" do comparativo / "Registrar treino" esperam esta Promise
           actionLabel: 'Tentar novamente',
           onAction: attempt
         })
