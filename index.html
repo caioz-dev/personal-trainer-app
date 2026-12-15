@@ -1916,6 +1916,8 @@
       transition: background var(--transition), border-color var(--transition);
     }
 
+    /* Série com valores digitados recuperados depois de a página ser fechada pelo sistema. */
+    .live-set-row.live-set-draft { box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-a08); border-radius: var(--radius-md, 8px); }
     .live-set-row.live-set-saved {
       background: var(--success-a05);
       border-color: var(--success-a22);
@@ -4328,6 +4330,9 @@ function resetAppState() {
   // do login, e o próximo usuário (se vinculado ao mesmo aluno) gravava séries na sessão dele.
   // O snapshot no localStorage não é tocado aqui: o restore do boot decide se é do novo usuário.
   if (_liveTimerInterval) { clearInterval(_liveTimerInterval); _liveTimerInterval = null }
+  // Treino da sessão anterior: solta a tela acesa e descarta o save de rascunho pendente.
+  _wakeLockRelease()
+  clearTimeout(_draftSaveTimer); _draftSaveTimer = null
   _liveTimerSeconds    = 0
   _liveWorkoutData     = null
   _liveExecStudentId   = null
@@ -20335,7 +20340,8 @@ function saveExecutionState() {
       finishedAt:         _execFinishedAt,
       finalTime:          _pendingReviewFinalTime,
       restTimers:         restSnapshot,
-      dayOverrides:       _execDayOverrides
+      dayOverrides:       _execDayOverrides,
+      drafts:             (_execPhase || 'running') === 'running' ? _collectSetDrafts('exec') : {}
     }
     localStorage.setItem(EXEC_STATE_KEY, JSON.stringify(state))
   } catch (err) { console.error('[saveExecutionState DEBUG] localStorage.setItem falhou:', err) }
@@ -20497,6 +20503,14 @@ function restoreExecutionState() {
       })
     }
 
+    // Rascunho: valores digitados e não salvos voltam destacados (a série salva prevalece).
+    const drafts = sanitizeSetDrafts(state.drafts, (currentWorkoutData.workout_exercises || []).map(e => e.id), exerciseExecutions)
+    const recovered = _applySetDrafts('exec', drafts, true)
+    _initTrainingDraftListeners()
+    _wakeLockSync()
+    toast(resumeMessage('exec', '', fmtDateTime(_execStartTimestamp), savedSetCount(exerciseExecutions), recovered),
+      'info', { actionLabel: 'Entendi', onAction: () => {} })
+
     return true
   } catch (err) {
     console.error('[restoreExecutionState] falhou ao restaurar, descartando estado salvo:', err)
@@ -20528,6 +20542,8 @@ async function startWorkoutExecution(workoutId) {
     updateTimerDisplay()
   }, 1000)
   syncTimerButtons()
+  _initTrainingDraftListeners()
+  _wakeLockSync()
   saveExecutionState()
 }
 
@@ -20775,8 +20791,10 @@ function _refreshExecTodayCard(exId) {
   if (plannedEl) plannedEl.innerHTML = execPlannedHTML(ex) || '—'
   const nameEl = document.getElementById(`exec-ex-name-${exId}`)
   if (nameEl) nameEl.textContent = effectiveExecEx(ex, _execDayOverrides).exercise_name
+  const typed = { [exId]: _collectSetDrafts('exec')[exId] || {} }
   if (rowsEl)    rowsEl.innerHTML    = execSetRowsHTML(effectiveExecEx(ex, _execDayOverrides))
   hydrateExecSavedSets(exId)
+  _applySetDrafts('exec', typed, false)   // não perde o que foi digitado ao editar o exercício do dia
   updateExecExerciseProgress(exId)
   const panel = document.getElementById(`exec-today-panel-${exId}`)
   if (panel) panel.style.display = 'none'
@@ -20822,6 +20840,7 @@ function resetExecToday(exId) {
 function markExecSetDirty(exerciseId, setNumber) {
   const row = document.getElementById(`exec-set-row-${exerciseId}-${setNumber}`)
   if (!row) return
+  row.dataset.touched = '1'
   row.classList.remove('live-set-saved')
   const btn = row.querySelector('.btn-live-set-save')
   if (btn) setBtnLabel(btn, 'Salvar', 'check')
@@ -20902,6 +20921,7 @@ async function saveExecSet(exerciseId, setNumber) {
     exerciseExecutions[exerciseId] = exerciseExecutions[exerciseId] || {}
     exerciseExecutions[exerciseId][setNumber] = savedData
     row?.classList.add('live-set-saved')
+    row?.classList.remove('live-set-draft'); if (row) delete row.dataset.touched
     if (btn) { btn.disabled = false; setBtnLabel(btn, 'Salvo', 'check') }
     updateExecExerciseProgress(exerciseId)
     saveExecutionState()
@@ -21050,6 +21070,68 @@ async function detectSchemaColumns() {
   if (transient) { _scheduleSchemaRetry(); return }
   await Promise.all([detectBodyweightColumns(), detectExecNameColumn(), detectExecDayColumns()])
 }
+
+// @@treino-draft-pure:begin
+// Rascunho dos campos digitados e ainda não salvos (registro ao vivo e treino guiado): vai no
+// próprio snapshot do localStorage, para voltar se o sistema matar a página com a tela bloqueada.
+// Formato: { [exerciseId]: { [setNumber]: { w, r, s, dur, dist, speed } } } — valores em texto,
+// como digitados. A série já salva no banco sempre prevalece sobre o rascunho.
+const DRAFT_FIELDS = { w: [0, 1000], r: [1, 1000], s: [1, 3600], dur: [0, 1440], dist: [0, 1000], speed: [0, 200] }
+const DRAFT_MAX_SET = 50
+const DRAFT_MAX_ROWS = 400
+function cleanDraftValue(field, v) {
+  const lim = DRAFT_FIELDS[field]
+  if (!lim || v == null) return null
+  const t = String(v).trim().replace(',', '.')
+  if (!t || t.length > 10 || !/^\d+(\.\d+)?$/.test(t)) return null
+  const n = Number(t)
+  return Number.isFinite(n) && n >= lim[0] && n <= lim[1] ? t : null
+}
+// exerciseIds: ids ainda presentes na tela; savedSets: { exId: { setNum: ... } } já salvos.
+function sanitizeSetDrafts(drafts, exerciseIds, savedSets) {
+  const out = {}
+  if (!drafts || typeof drafts !== 'object') return out
+  const allowed = new Set((exerciseIds || []).map(String))
+  let rows = 0
+  for (const exId of Object.keys(drafts)) {
+    if (!allowed.has(exId)) continue
+    const sets = drafts[exId]
+    if (!sets || typeof sets !== 'object') continue
+    for (const setKey of Object.keys(sets)) {
+      const n = Number(setKey)
+      if (!Number.isInteger(n) || n < 1 || n > DRAFT_MAX_SET) continue
+      if (savedSets?.[exId]?.[n] || savedSets?.[exId]?.[setKey]) continue
+      const vals = {}
+      for (const f of Object.keys(DRAFT_FIELDS)) {
+        const c = cleanDraftValue(f, sets[setKey]?.[f])
+        if (c != null) vals[f] = c
+      }
+      if (!Object.keys(vals).length) continue
+      if (++rows > DRAFT_MAX_ROWS) return out
+      ;(out[exId] = out[exId] || {})[n] = vals
+    }
+  }
+  return out
+}
+function draftCount(drafts) {
+  let n = 0
+  for (const exId of Object.keys(drafts || {})) n += Object.keys(drafts[exId] || {}).length
+  return n
+}
+function savedSetCount(savedSets) {
+  let n = 0
+  for (const exId of Object.keys(savedSets || {})) n += Object.keys(savedSets[exId] || {}).length
+  return n
+}
+// Aviso ao reabrir. kind: 'live' (personal) ou 'exec' (aluno).
+function resumeMessage(kind, who, startedText, saved, drafts) {
+  const head = kind === 'live' ? `Registro ao vivo${who ? ` de ${who}` : ''} retomado` : 'Treino retomado'
+  const parts = [`${saved} ${saved === 1 ? 'série salva' : 'séries salvas'}`]
+  if (drafts) parts.push(`${drafts} ${drafts === 1 ? 'série com valores digitados recuperada' : 'séries com valores digitados recuperadas'}`)
+  return `${head} (iniciado em ${startedText}): ${parts.join(', ')}.` +
+    (drafts ? ' Confira os campos destacados e toque em Salvar.' : '')
+}
+// @@treino-draft-pure:end
 
 // @@live-day-pure:begin
 const LIVE_DAY_TOAST = 'Alterado só para hoje — o treino salvo não muda. Para mudar o treino, use Editar treino.'
@@ -21711,6 +21793,7 @@ function finishWorkout() {
   restTimers = {}
   clearInterval(timerInterval)
   timerInterval = null
+  _wakeLockSync()   // sem treino ativo: solta a tela
   const finalTime = document.getElementById('exec-timer-display')?.textContent || '00:00:00'
   document.getElementById('execution-overlay').style.display = 'none'
   document.body.style.overflow = ''
@@ -22443,6 +22526,8 @@ function startLiveExecution() {
   }, 1000)
 
   saveLiveExecutionState()
+  _initTrainingDraftListeners()
+  _wakeLockSync()
 }
 
 function updateLiveTimerDisplay() {
@@ -22669,8 +22754,10 @@ function refreshLiveExerciseCard(exerciseId) {
   const ex   = (_liveWorkoutData?.workout_exercises || []).find(e => e.id === exerciseId)
   const card = document.getElementById(`live-ex-${exerciseId}`)
   if (!ex || !card) return
+  const typed = { [exerciseId]: _collectSetDrafts('live')[exerciseId] || {} }
   card.outerHTML = renderLiveExerciseCardHTML(ex)
   hydrateLiveExerciseSavedSets(exerciseId)
+  _applySetDrafts('live', typed, false)   // não perde o que foi digitado ao editar o exercício do dia
   updateLiveExerciseProgress(exerciseId)
 }
 
@@ -22921,6 +23008,7 @@ function _appendLiveExerciseCard(ex) {
 function markLiveSetDirty(exerciseId, setNumber) {
   const row = document.getElementById(`live-set-row-${exerciseId}-${setNumber}`)
   if (!row) return
+  row.dataset.touched = '1'
   row.classList.remove('live-set-saved')
   const btn = row.querySelector('.btn-live-set-save')
   if (btn) setBtnLabel(btn, 'Salvar', 'check')
@@ -23004,6 +23092,7 @@ async function saveLiveSet(exerciseId, setNumber) {
     _liveSavedSets[exerciseId] = _liveSavedSets[exerciseId] || {}
     _liveSavedSets[exerciseId][setNumber] = savedData
     row?.classList.add('live-set-saved')
+    row?.classList.remove('live-set-draft'); if (row) delete row.dataset.touched
     if (btn) { btn.disabled = false; setBtnLabel(btn, 'Salvo', 'check') }
     updateLiveExerciseProgress(exerciseId)
     saveLiveExecutionState()
@@ -23029,6 +23118,92 @@ function updateLiveExerciseProgress(exerciseId) {
   if (card) card.classList.toggle('done', done >= total)
 }
 
+// ── Rascunho na tela (prefix 'live' ou 'exec') ──
+// Só entram linhas que o usuário mexeu (data-touched, marcado no markLiveSetDirty/markExecSetDirty),
+// para não guardar os valores do plano que já vêm preenchidos.
+function _collectSetDrafts(prefix) {
+  const out = {}
+  document.querySelectorAll(`.live-set-row[id^="${prefix}-set-row-"][data-touched="1"]`).forEach(row => {
+    if (row.classList.contains('live-set-saved')) return
+    const exId = row.dataset.exerciseId, n = row.dataset.setNumber
+    if (!exId || !n) return
+    const v = id => document.getElementById(id)?.value
+    const vals = document.getElementById(`${prefix}-dur-${exId}`) && n === '1' && !document.getElementById(`${prefix}-w-${exId}-1`)
+      ? { dur: v(`${prefix}-dur-${exId}`), dist: v(`${prefix}-dist-${exId}`), speed: v(`${prefix}-speed-${exId}`) }
+      : { w: v(`${prefix}-w-${exId}-${n}`), r: v(`${prefix}-r-${exId}-${n}`), s: v(`${prefix}-s-${exId}-${n}`) }
+    ;(out[exId] = out[exId] || {})[n] = vals
+  })
+  return out
+}
+// Põe os valores de volta nas linhas ainda não salvas. highlight: destaca (reabertura).
+function _applySetDrafts(prefix, drafts, highlight) {
+  let applied = 0
+  for (const exId of Object.keys(drafts || {})) {
+    for (const n of Object.keys(drafts[exId] || {})) {
+      const row = document.getElementById(`${prefix}-set-row-${exId}-${n}`)
+      if (!row || row.classList.contains('live-set-saved')) continue
+      const d = drafts[exId][n]
+      const put = (id, val) => { const el = document.getElementById(id); if (el && val != null && !el.readOnly) el.value = val }
+      if (d.dur != null || d.dist != null || d.speed != null) {
+        put(`${prefix}-dur-${exId}`, d.dur); put(`${prefix}-dist-${exId}`, d.dist); put(`${prefix}-speed-${exId}`, d.speed)
+      }
+      put(`${prefix}-w-${exId}-${n}`, d.w); put(`${prefix}-r-${exId}-${n}`, d.r); put(`${prefix}-s-${exId}-${n}`, d.s)
+      row.dataset.touched = '1'
+      if (highlight) row.classList.add('live-set-draft')
+      applied++
+    }
+  }
+  return applied
+}
+function _liveTrainingActive() { return !!(_liveTimerInterval && _liveWorkoutData) }
+function _execTrainingActive() { return !!(timerInterval && currentWorkoutData && _execStartTimestamp && (_execPhase || 'running') === 'running') }
+
+// Digitação: grava o snapshot 400 ms depois da última tecla; ao esconder a página
+// (tela bloqueada, troca de app) e no pagehide, grava na hora. Registrado uma vez.
+let _draftSaveTimer = null
+function _flushTrainingDrafts() {
+  clearTimeout(_draftSaveTimer); _draftSaveTimer = null
+  if (_liveTrainingActive()) saveLiveExecutionState()
+  if (_execTrainingActive()) saveExecutionState()
+}
+let _trainingListeners = false
+function _initTrainingDraftListeners() {
+  if (_trainingListeners) return
+  _trainingListeners = true
+  document.addEventListener('input', e => {
+    const id = e.target?.id || ''
+    if (!/^(live|exec)-(w|r|s|dur|dist|speed)-/.test(id)) return
+    clearTimeout(_draftSaveTimer)
+    _draftSaveTimer = setTimeout(_flushTrainingDrafts, 400)
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') _flushTrainingDrafts()
+    else _wakeLockSync()
+  })
+  window.addEventListener('pagehide', _flushTrainingDrafts)
+}
+
+// ── Wake Lock: tela acesa durante o registro ao vivo e o treino guiado ──
+// O sistema solta o bloqueio quando a página some; _wakeLockSync pede de novo na volta.
+// Não impede o botão de desligar nem o sistema de fechar a página (para isso, o rascunho).
+let _wakeLock = null
+async function _wakeLockSync() {
+  const want = document.visibilityState === 'visible' && (_liveTrainingActive() || _execTrainingActive())
+  if (!want) { _wakeLockRelease(); return }
+  if (_wakeLock || !navigator.wakeLock?.request) return
+  try {
+    const lock = await navigator.wakeLock.request('screen')
+    if (!(_liveTrainingActive() || _execTrainingActive())) { lock.release().catch(() => {}); return }
+    _wakeLock = lock
+    lock.addEventListener('release', () => { if (_wakeLock === lock) _wakeLock = null })
+  } catch (e) { console.warn('[wakeLock]', e?.name || e) }
+}
+function _wakeLockRelease() {
+  const lock = _wakeLock
+  _wakeLock = null
+  if (lock) lock.release().catch(() => {})
+}
+
 function saveLiveExecutionState() {
   if (!_liveWorkoutData || !_liveStartTimestamp) return
   try {
@@ -23040,7 +23215,8 @@ function saveLiveExecutionState() {
       liveWorkoutData: _liveWorkoutData,
       sessionId:      _liveSessionId,
       savedSets:      _liveSavedSets,
-      startTimestamp: _liveStartTimestamp
+      startTimestamp: _liveStartTimestamp,
+      drafts:         _collectSetDrafts('live')
     }
     localStorage.setItem(LIVE_EXEC_STATE_KEY, JSON.stringify(state))
   } catch (err) { console.error('[saveLiveExecutionState] falhou:', err) }
@@ -23118,8 +23294,15 @@ function restoreLiveExecutionState() {
       updateLiveTimerDisplay()
     }, 1000)
 
-    // Deixa claro que a tela voltou e que nada foi finalizado.
-    toast(`Registro ao vivo${liveWho} retomado (iniciado em ${fmtDateTime(state.startTimestamp)}).`, 'info')
+    // Rascunho: valores digitados e não salvos voltam destacados (a série salva prevalece).
+    const drafts = sanitizeSetDrafts(state.drafts, _liveWorkoutData.workout_exercises.filter(e => !e._dayHidden).map(e => e.id), _liveSavedSets)
+    const recovered = _applySetDrafts('live', drafts, true)
+    _initTrainingDraftListeners()
+    _wakeLockSync()
+
+    // Deixa claro que a tela voltou e que nada foi finalizado; fica até o toque.
+    toast(resumeMessage('live', state.studentName, fmtDateTime(state.startTimestamp), savedSetCount(_liveSavedSets), recovered),
+      'info', { actionLabel: 'Entendi', onAction: () => {} })
     return true
   } catch (err) {
     console.error('[restoreLiveExecutionState] falhou ao restaurar, descartando estado salvo:', err)
@@ -23156,6 +23339,7 @@ function finishLiveExecution() {
   restTimers = {}
   clearInterval(_liveTimerInterval)
   _liveTimerInterval = null
+  _wakeLockSync()   // sem treino ativo: solta a tela
   document.getElementById('live-execution-overlay').style.display = 'none'
   document.body.style.overflow = ''
   clearLiveExecutionState()
