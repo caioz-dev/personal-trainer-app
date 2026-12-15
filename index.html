@@ -5059,7 +5059,11 @@ function _renderInviteBanner(count) {
   const el = document.getElementById('invite-banner')
   if (!el) return
   const html = profile?.role === 'student' ? inviteBannerHTML(count) : ''
-  if (el.innerHTML !== html) el.innerHTML = html
+  // Compara com o último HTML gravado (o innerHTML lido de volta vem normalizado pelo
+  // navegador e nunca bate): sem isso o card era recriado a cada 30 s, até no meio de um toque.
+  if (el.dataset.html === html) return
+  el.dataset.html = html
+  el.innerHTML = html
 }
 
 async function _invitePollTick() {

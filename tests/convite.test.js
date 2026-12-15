@@ -149,6 +149,7 @@ t('card de convite na tela inicial: aparece com contagem > 0, some com 0, leva a
   // ligacao no app: usa a contagem do refreshNotifBadge, sem chamada nova
   const rb = grab(/function _renderInviteBanner\(count\) \{[\s\S]*?\n\}/, '_renderInviteBanner')
   assert.ok(!/sb\.|rpc\(|fetch\(/.test(rb), 'sem chamada ao banco')
+  assert.ok(/if \(el\.dataset\.html === html\) return/.test(rb), 'nao recria o card sem mudanca')
   assert.ok(/_renderInviteBanner\(count\)/.test(grab(/async function refreshNotifBadge\(\) \{[\s\S]*?\n\}/, 'refreshNotifBadge')))
   assert.ok(/<div id="invite-banner"><\/div>\s*<div id="history-body">/.test(html), 'card fora do history-body')
   assert.ok(/_goToInviteAfterBodyData\(\)/.test(grab(/function remindBodyDataLater\(\) \{[\s\S]*?\n\}/, 'remind')))
