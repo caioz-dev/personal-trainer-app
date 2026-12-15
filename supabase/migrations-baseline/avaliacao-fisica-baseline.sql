@@ -41,6 +41,14 @@
 -- my_sent_invites c6bdecd3...b84b. Grants iguais aos de antes (authenticated,
 -- postgres e service_role; sem PUBLIC e sem anon).
 --
+-- Atualizado em 2026-12-15 (limpar "Convites enviados"): coluna
+-- link_invites.dismissed_at; RPC nova dismiss_my_invites (EXECUTE so para
+-- authenticated: sem PUBLIC, anon e service_role); my_sent_invites sem limpos e
+-- sem aceitos ha mais de 7 dias; invite_student zera dismissed_at ao reabrir.
+-- Copiadas do pg_get_functiondef e conferidas por md5: dismiss_my_invites
+-- 1b0f2de9...0f1f, my_sent_invites fad3a427...87d0, invite_student
+-- 80fed761...181d.
+--
 -- Este arquivo documenta o banco; ele NAO e uma migration. Nao rodar.
 -- A ordem e a forma (CREATE TABLE com constraints separadas) foram montadas a
 -- partir dos metadados e podem diferir do DDL original que criou os objetos.
@@ -955,7 +963,8 @@ create table public.link_invites (
   expires_at    timestamp with time zone not null default (now() + '14 days'::interval),
   responded_at  timestamp with time zone,
   cancelled_at  timestamp with time zone,
-  accepted_by   uuid
+  accepted_by   uuid,
+  dismissed_at  timestamp with time zone   -- 2026-12-15: "Limpar" do personal (dismiss_my_invites)
 );
 
 alter table public.link_invites
@@ -1067,7 +1076,7 @@ begin
     end if;
     update public.link_invites
        set status = 'pending', created_at = now(), expires_at = now() + interval '14 days',
-           responded_at = null, cancelled_at = null
+           responded_at = null, cancelled_at = null, dismissed_at = null
      where id = v_row.id;
     return jsonb_build_object('ok', true);
   end if;
@@ -1087,7 +1096,8 @@ begin
   if auth.uid() is null or coalesce(public.get_my_role(), '') <> 'personal' then
     raise exception 'sem permissão' using errcode = '42501';
   end if;
-  -- Cancelados nao voltam para o app (as linhas continuam no banco).
+  -- Cancelados e limpos (dismissed_at) nao voltam para o app; aceitos so por 7 dias.
+  -- As linhas continuam no banco.
   return query
     select i.id, i.email_norm,
            case
@@ -1099,8 +1109,37 @@ begin
       from public.link_invites i
      where i.personal_id = auth.uid()
        and i.cancelled_at is null
+       and i.dismissed_at is null
+       and not (i.status = 'accepted'
+                and coalesce(i.responded_at, i.created_at) < now() - interval '7 days')
      order by i.created_at desc
      limit 200;
+end
+$function$;
+
+-- 2026-12-15: "Limpar" da lista do personal. EXECUTE (proacl): postgres, authenticated.
+CREATE OR REPLACE FUNCTION public.dismiss_my_invites()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare n int;
+begin
+  if auth.uid() is null or coalesce(public.get_my_role(), '') <> 'personal' then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  -- So do proprio personal; aceitos e vencidos. Nunca pendente valido nem recusa com trava
+  -- (a trava de 7 dias e sempre anterior ao vencimento de 14, e a regra fica explicita).
+  update public.link_invites i
+     set dismissed_at = now()
+   where i.personal_id = auth.uid()
+     and i.dismissed_at is null
+     and i.cancelled_at is null
+     and (i.status = 'accepted' or i.expires_at < now())
+     and not (i.status = 'declined' and i.created_at > now() - interval '7 days');
+  get diagnostics n = row_count;
+  return n;
 end
 $function$;
 
@@ -1281,6 +1320,8 @@ grant  execute on function public.my_pending_invites()          to authenticated
 grant  execute on function public.pending_invites_count()       to authenticated;
 grant  execute on function public.respond_invite(uuid, boolean) to authenticated;
 grant  execute on function public.end_link(uuid)                to authenticated;
+revoke all     on function public.dismiss_my_invites()          from public, anon, service_role;
+grant  execute on function public.dismiss_my_invites()          to authenticated;
 
 
 -- ── 11. L-A: handle_new_user (versao atual, 2026-12-12) ─────────────────────

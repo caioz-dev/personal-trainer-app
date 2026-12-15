@@ -21,7 +21,8 @@ const src = [
   `;({ INVITE_RESEND_DAYS, INVITE_OK_MSG, INVITE_ALREADY_MSG, INVITE_SITUACOES, fmtDiaMes, inviteErrorMessage,
      inviteResultMessage, inviteResendState, inviteCanCancel, inviteFormPrecheck, sentInvitesHTML,
      pendingInvitesHTML, linkedPersonalsHTML, notifItemHTML, inviteBannerHTML, inviteStudentMessage,
-     INVITE_HELP_TEXT, INVITE_APP_URL })`,
+     INVITE_HELP_TEXT, INVITE_APP_URL, INVITE_DISMISS_HELP, INVITE_DISMISS_CONFIRM, inviteCanDismiss,
+     inviteDismissCount, inviteDismissResultMessage, sentInvitesToolsHTML })`,
 ].join('\n')
 const T = vm.runInNewContext(src, { Date, Number, String, isNaN, JSON })
 
@@ -205,6 +206,34 @@ t('app sem INSERT/UPDATE de active em personal_students e sem search_profile_by_
     assert.ok(code.includes(`rpc('${rpc}'`), 'nao chama ' + rpc) })
 t('app nao chama mais o aviso de e-mail de vinculo falhou (revelaria se a conta existe)', () => {
   assert.ok(!/failed_email/.test(html.replace(/^\s*\/\/.*$/gm, ''))) })
+
+// ── Limpar a lista (dismiss_my_invites) ──
+t('limpar: so aceito e vencido (sem_resposta) contam; enviado e cancelado nao; id invalido nao', () => {
+  assert.strictEqual(T.inviteCanDismiss(row(A, 'aceito', 1)), true)
+  assert.strictEqual(T.inviteCanDismiss(row(A, 'sem_resposta', 15)), true)
+  assert.strictEqual(T.inviteCanDismiss(row(A, 'enviado', 1)), false)
+  assert.strictEqual(T.inviteCanDismiss(row(A, 'cancelado', 1)), false)
+  assert.strictEqual(T.inviteDismissCount([row(A, 'aceito', 1), row(B, 'sem_resposta', 15), row(C, 'enviado', 2), { ...row('x', 'aceito', 1) }]), 2) })
+t('limpar: barra so aparece com algo a limpar, com o texto pedido e sem dado do usuario', () => {
+  assert.strictEqual(T.sentInvitesToolsHTML([row(A, 'enviado', 2)]), '')
+  assert.strictEqual(T.sentInvitesToolsHTML([]), '')
+  const h = T.sentInvitesToolsHTML([{ ...row(A, 'aceito', 1), email: '"><img src=x onerror=alert(1)>@example.invalid' }])
+  assert.ok(h.includes('Os aceitos e vencidos saem da lista. Os pendentes continuam.'))
+  assert.ok(h.includes('onclick="dismissInvites()"') && h.includes('>Limpar</button>'))
+  assert.ok(!h.includes('<img') && !h.includes('example.invalid')) })
+t('limpar: mensagens de resultado (0, 1, varios, resposta estranha)', () => {
+  assert.strictEqual(T.inviteDismissResultMessage(1), '1 convite saiu da lista. Os pendentes continuam.')
+  assert.strictEqual(T.inviteDismissResultMessage(3), '3 convites saíram da lista. Os pendentes continuam.')
+  for (const v of [0, null, undefined, -1, '2', 1.5]) assert.strictEqual(T.inviteDismissResultMessage(v), 'Nada para limpar. Os pendentes continuam na lista.')
+  assert.strictEqual(T.INVITE_DISMISS_CONFIRM, 'Limpar os convites aceitos e vencidos da lista?') })
+t('limpar: app confirma, usa a RPC sem parametro, trava clique duplo e recarrega a lista', () => {
+  const f = grab(/async function dismissInvites\(\) \{[\s\S]*?\n\}/, 'dismissInvites')
+  assert.ok(/if \(_inviteDismissBusy \|\| !inviteDismissCount\(_sentInvites\)\) return/.test(f))
+  assert.ok(/if \(!confirm\(INVITE_DISMISS_CONFIRM\)\) return/.test(f))
+  assert.ok(/sb\.rpc\('dismiss_my_invites'\)/.test(f) && /await loadSentInvites\(\)/.test(f))
+  assert.ok(/finally \{\n\s+_inviteDismissBusy = false/.test(f))
+  const load = grab(/async function loadSentInvites\(\) \{[\s\S]*?\n\}/, 'loadSentInvites')
+  assert.ok(/box\.innerHTML = sentInvitesToolsHTML\(_sentInvites\) \+ sentInvitesHTML\(_sentInvites, Date\.now\(\)\)/.test(load)) })
 
 console.log(fail ? `${n - fail}/${n} testes OK, ${fail} FALHARAM` : `${n}/${n} testes OK`)
 process.exit(fail ? 1 : 0)

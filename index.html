@@ -1533,6 +1533,8 @@
     .invite-banner-icon { display: inline-flex; color: var(--accent); flex-shrink: 0; }
     .invite-banner-text { flex: 1; font-size: .92rem; font-weight: 700; }
     .invite-help { font-size: .8rem; color: var(--text-muted); margin: 0 0 .75rem; line-height: 1.5; }
+    .invite-tools { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 0 0 .75rem; }
+    .invite-tools .invite-help { margin: 0; flex: 1; min-width: 12rem; }
     .invite-chip {
       font-size: .7rem;
       font-weight: 700;
@@ -5846,6 +5848,25 @@ function inviteFormPrecheck(email, rows, nowMs) {
   return st.enabled ? null : `Já existe um convite para esse e-mail. ${st.label}.`
 }
 
+// "Limpar" da lista: sai o que aparece como aceito ou vencido (sem_resposta). O servidor
+// (dismiss_my_invites) aplica a mesma regra e nunca mexe em pendente válido; recusa com
+// trava aparece como "enviado" e fica, sem revelar a recusa.
+const INVITE_DISMISS_HELP    = 'Os aceitos e vencidos saem da lista. Os pendentes continuam.'
+const INVITE_DISMISS_CONFIRM = 'Limpar os convites aceitos e vencidos da lista?'
+function inviteCanDismiss(row) { return !!row && (row.situacao === 'aceito' || row.situacao === 'sem_resposta') }
+function inviteDismissCount(rows) { return (rows || []).filter(r => r && _isUuid(r.id) && inviteCanDismiss(r)).length }
+function inviteDismissResultMessage(n) {
+  const k = Number.isInteger(n) && n > 0 ? n : 0
+  return k ? `${k} ${k === 1 ? 'convite saiu' : 'convites saíram'} da lista. Os pendentes continuam.`
+           : 'Nada para limpar. Os pendentes continuam na lista.'
+}
+// Barra acima da lista, só quando há o que limpar. Texto fixo, sem dado do usuário.
+function sentInvitesToolsHTML(rows) {
+  if (!inviteDismissCount(rows)) return ''
+  return `<div class="invite-tools"><p class="invite-help">${escHtml(INVITE_DISMISS_HELP)}</p>` +
+    `<button type="button" id="invite-dismiss-btn" class="btn btn-outline btn-sm" onclick="dismissInvites()">Limpar</button></div>`
+}
+
 function sentInvitesHTML(rows, nowMs) {
   const list = (rows || []).filter(r => r && _isUuid(r.id))
   if (!list.length) return '<p class="invite-empty">Nenhum convite enviado ainda.</p>'
@@ -6148,7 +6169,7 @@ async function loadSentInvites() {
     return
   }
   _sentInvites = data || []
-  box.innerHTML = sentInvitesHTML(_sentInvites, Date.now())
+  box.innerHTML = sentInvitesToolsHTML(_sentInvites) + sentInvitesHTML(_sentInvites, Date.now())
 }
 
 async function _sendInviteRpc(email) {
@@ -6205,6 +6226,29 @@ async function resendInvite(id) {
   const row = _sentInvites.find(r => r.id === id)
   if (!row || !inviteResendState(row, Date.now()).enabled) return
   if (await _sendInviteRpc(row.email)) await loadSentInvites()
+}
+
+// Botão "Limpar": confirmação curta, RPC (só os do próprio personal) e lista recarregada.
+let _inviteDismissBusy = false
+async function dismissInvites() {
+  if (_inviteDismissBusy || !inviteDismissCount(_sentInvites)) return
+  if (!confirm(INVITE_DISMISS_CONFIRM)) return
+  _inviteDismissBusy = true
+  const btn = document.getElementById('invite-dismiss-btn')
+  if (btn) btn.disabled = true
+  try {
+    const { data, error } = await sb.rpc('dismiss_my_invites')
+    if (error) { console.warn('[convites] dismiss_my_invites:', error); toast(inviteErrorMessage(error), 'error'); return }
+    toast(inviteDismissResultMessage(data), 'success')
+    await loadSentInvites()
+  } catch (err) {
+    console.error('[convites] dismiss_my_invites:', err)
+    toast(inviteErrorMessage(null), 'error')
+  } finally {
+    _inviteDismissBusy = false
+    const b = document.getElementById('invite-dismiss-btn')
+    if (b) b.disabled = false
+  }
 }
 
 async function cancelInvite(id) {
