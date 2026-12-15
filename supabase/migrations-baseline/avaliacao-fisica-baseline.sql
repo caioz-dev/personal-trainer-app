@@ -49,6 +49,11 @@
 -- 1b0f2de9...0f1f, my_sent_invites fad3a427...87d0, invite_student
 -- 80fed761...181d.
 --
+-- Atualizado em 2026-12-15 (P04): secao 14, signup_notify_targets (destinatarios do
+-- aviso de cadastro: personais com convite pendente valido para o e-mail do aluno).
+-- Copiada do pg_get_functiondef e conferida por md5: 274b4fb8...f060. EXECUTE so
+-- para service_role (sem PUBLIC, anon e authenticated).
+--
 -- Este arquivo documenta o banco; ele NAO e uma migration. Nao rodar.
 -- A ordem e a forma (CREATE TABLE com constraints separadas) foram montadas a
 -- partir dos metadados e podem diferir do DDL original que criou os objetos.
@@ -1626,6 +1631,36 @@ create policy avatars_select_own on storage.objects
 -- (authenticated sem D = sem TRUNCATE; anon sem grant.)
 revoke truncate on table public.template_folders, public.workout_templates, public.template_exercises
   from authenticated;
+
+-- ── 14. P04: destinatarios do aviso de cadastro (2026-12-15) ────────────────
+-- Usada pela edge function notify-new-student (modo new_signup) depois do
+-- signup_notify_claim. SECURITY DEFINER, search_path = '', dono postgres.
+-- Privilegio EXECUTE (proacl): postgres, service_role (sem PUBLIC, anon e authenticated).
+CREATE OR REPLACE FUNCTION public.signup_notify_targets(p_student_id uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  -- P04: o aviso de cadastro vai so ao personal que tem convite pendente, valido e nao
+  -- cancelado para o e-mail do aluno novo (no maximo 5, do convite mais antigo ao mais novo).
+  -- Sem convite: nenhuma linha (a edge function nao avisa ninguem). Uso: so service_role.
+  select i.personal_id
+    from auth.users u
+    join public.link_invites i on i.email_norm = lower(btrim(u.email))
+    join public.profiles p     on p.id = i.personal_id and p.role = 'personal'
+   where u.id = p_student_id
+     and i.status = 'pending'
+     and i.cancelled_at is null
+     and i.expires_at > now()
+     and i.personal_id <> p_student_id
+   group by i.personal_id
+   order by min(i.created_at)
+   limit 5
+$function$;
+
+revoke all     on function public.signup_notify_targets(uuid) from public, anon, authenticated;
+grant  execute on function public.signup_notify_targets(uuid) to service_role;
 
 -- ============================================================================
 -- FIM - REFERENCIA, NAO REAPLICAR
