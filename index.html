@@ -5927,8 +5927,10 @@ function _inviteMsgEmail(email) {
 }
 function inviteStudentMessage(email) {
   const e = _inviteMsgEmail(email)
-  return 'Oi! Te enviei um convite no PersonalPro. 1) Crie sua conta com este e-mail' +
-    (e ? `: ${e}` : '') + '. 2) Confirme o e-mail pelo link que chegar (veja o spam). ' +
+  // Sem e-mail no campo, não fala em "este e-mail" (não haveria endereço para mostrar).
+  return 'Oi! Te enviei um convite no PersonalPro. 1) Crie sua conta' +
+    (e ? ` com este e-mail: ${e}` : '') + '. Se você já tem conta, é só entrar. ' +
+    '2) Confirme o e-mail pelo link que chegar (veja o spam). ' +
     "3) Entre no app, toque no sino ou em 'Meu Personal' e toque em Aceitar. Link: " + INVITE_APP_URL
 }
 // Card da tela inicial do aluno: só texto fixo (nenhum dado do banco); vazio sem convite.
