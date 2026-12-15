@@ -12,6 +12,7 @@ node tests/pa-fotos.test.js       # fotos da avaliação (fase 3) e remoção po
 node tests/convite.test.js        # convites de vínculo (S15): textos, reenvio em 7 dias, listas, sino e escape
 node tests/convite-poll.test.js   # convite em tempo quase real: timer único de 30 s, parado no logout e com a aba oculta
 node tests/treino-rascunho.test.js # registro ao vivo e treino guiado: rascunho do digitado, Wake Lock e aviso ao reabrir
+node tests/p04-aviso-cadastro.test.js # aviso de cadastro só ao personal com convite pendente (edge function, estático)
 node tests/lgpd.test.js           # LGPD L-A: cadastro sem idade, altura e peso no Auth; modal grava na ficha
 node tests/export.test.js         # LGPD L-C: "Baixar meus dados" (mensagens, arquivo, folha, links de 10 min e escape)
 ```
@@ -45,3 +46,5 @@ A pasta `tests/` não vai para a Vercel: o `.vercelignore` é uma lista de permi
 `treino-rascunho.test.js` extrai o bloco `// @@treino-draft-pure` e confere a limpeza do rascunho (série salva prevalece, exercício fora da tela e série inválida caem, só campos e números válidos, limite de 400 linhas), o aviso ao reabrir e, no `index.html`, que os dois snapshots levam o rascunho, que só linhas tocadas e não salvas entram, que a reabertura destaca e avisa até o toque, que editar o exercício do dia não apaga o digitado, que os ouvintes são registrados uma vez (input com 400 ms, oculta e `pagehide` na hora) e que o Wake Lock só é pedido com treino ativo e aba visível e é solto ao finalizar e no logout.
 
 `convite.test.js` também confere o botão "Limpar" de "Convites enviados": só aceitos e vencidos (`sem_resposta`) contam, a barra só aparece com algo a limpar e tem o texto fixo pedido (sem dado do usuário), as mensagens de resultado e, no `index.html`, que o app confirma antes, chama `dismiss_my_invites` sem parâmetro, trava o clique duplo e recarrega a lista.
+
+`p04-aviso-cadastro.test.js` lê `supabase/functions/notify-new-student/index.ts` e confere, no modo `new_signup`, que o secret do destinatário fixo não é mais lido, que os destinatários vêm de `signup_notify_targets` depois do claim (UUID, no máximo 5, só role personal), que sem convite não há e-mail nem aviso (200 `skipped: 'no_invite'`), que os textos são os de antes e que a marca só é desfeita se nenhum envio der certo.
