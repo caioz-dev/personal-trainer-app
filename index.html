@@ -1523,6 +1523,16 @@
     .invite-meta { font-size: .76rem; color: var(--text-muted); margin-top: .2rem; line-height: 1.45; }
     .invite-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
     .invite-empty { font-size: .85rem; color: var(--text-muted); margin: 0; }
+    .invite-banner {
+      display: flex; align-items: center; gap: .75rem; width: 100%;
+      margin-bottom: 1.25rem; padding: .9rem 1rem; text-align: left; cursor: pointer;
+      border: 1px solid var(--accent-a28); border-radius: var(--radius-lg);
+      background: var(--accent-a10); color: var(--text-primary); font: inherit;
+    }
+    .invite-banner:hover, .invite-banner:focus-visible { background: var(--accent-a20); }
+    .invite-banner-icon { display: inline-flex; color: var(--accent); flex-shrink: 0; }
+    .invite-banner-text { flex: 1; font-size: .92rem; font-weight: 700; }
+    .invite-help { font-size: .8rem; color: var(--text-muted); margin: 0 0 .75rem; line-height: 1.5; }
     .invite-chip {
       font-size: .7rem;
       font-weight: 700;
@@ -3373,6 +3383,7 @@
 
         <!-- VIEW: Histórico (aluno) -->
         <div id="view-history" class="view" style="display:none">
+          <div id="invite-banner"></div>
           <div id="history-body"></div>
         </div>
 
@@ -4263,6 +4274,7 @@ function _clearPasswordFields() {
 function resetAppState() {
   _clearSchemaRetry()   // S10: nova tentativa da checagem de colunas é da sessão anterior
   stopInvitePoll()      // consulta periódica de convites é da sessão anterior
+  _lastInvitedEmail = ''
   // Timer: cancela interval ativo e fecha overlays relacionados
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null }
   timerSeconds = 0
@@ -5002,6 +5014,7 @@ async function refreshNotifBadge() {
     const prev = _inviteCountSeen
     if (Number.isFinite(count)) _inviteCountSeen = count
     result = { count, prev, status }
+    _renderInviteBanner(count)
   }
   const badgeEl = document.getElementById('notif-bell-badge')
   if (badgeEl) {
@@ -5038,7 +5051,17 @@ function startInvitePoll() {
 function stopInvitePoll() {
   _invitePoller.stop()
   _inviteCountSeen = null
+  _renderInviteBanner(0)
 }
+// Card "Você tem um convite" na tela inicial do aluno (Meu Histórico). Usa a contagem que o
+// refreshNotifBadge já leu: nenhuma chamada nova ao banco.
+function _renderInviteBanner(count) {
+  const el = document.getElementById('invite-banner')
+  if (!el) return
+  const html = profile?.role === 'student' ? inviteBannerHTML(count) : ''
+  if (el.innerHTML !== html) el.innerHTML = html
+}
+
 async function _invitePollTick() {
   const uid = me?.id
   const r = await refreshNotifBadge()
@@ -5454,6 +5477,8 @@ async function renderStudents() {
         <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:1rem">
           Envie um convite para o e-mail do aluno. Ele entra na sua lista quando aceitar o convite no app.
         </p>
+        <p class="invite-help">${escHtml(INVITE_HELP_TEXT)}</p>
+        <button type="button" class="btn btn-outline btn-sm" style="margin-bottom:1rem" onclick="copyInviteMessage()">Copiar mensagem para o aluno</button>
         <div class="link-form-row">
           <div class="form-group" style="flex:1;margin-bottom:0">
             <label>E-mail do aluno</label>
@@ -5845,7 +5870,7 @@ function pendingInvitesHTML(rows) {
       ${avatarEl(nome, r.personal_avatar_url || null, 48, '')}
       <div class="invite-main">
         <div class="invite-email">${escHtml(nome)}</div>
-        <div class="invite-meta">Quer acompanhar seus treinos. Convite de ${fmtDiaMes(r.created_at, true)}, vale até ${fmtDiaMes(r.expires_at, true)}.</div>
+        <div class="invite-meta">Toque em Aceitar para ${escHtml(nome)} acompanhar seus treinos. Vale até ${fmtDiaMes(r.expires_at, true)}.</div>
       </div>
       <div class="invite-actions">
         <button type="button" class="btn btn-primary btn-sm" onclick="respondInvite('${r.id}',true)">Aceitar</button>
@@ -5887,6 +5912,29 @@ function notifItemHTML(n) {
         <div class="notif-item-msg">${escHtml(n?.mensagem)}</div>
         <div class="notif-item-time">${quando}</div>
       </div>`
+}
+// Instruções do convite (personal) e aviso na tela inicial do aluno.
+const INVITE_APP_URL   = 'https://personal-trainer-app-ten.vercel.app'
+const INVITE_HELP_TEXT = 'Peça para o aluno criar a conta com este e-mail, confirmar o e-mail e tocar no sino (ou em Meu Personal) para Aceitar.'
+// E-mail para a mensagem copiada: texto puro (vai para a área de transferência, nunca para
+// innerHTML); tira quebras de linha e caracteres de controle e limita a 254.
+function _inviteMsgEmail(email) {
+  return String(email || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 254)
+}
+function inviteStudentMessage(email) {
+  const e = _inviteMsgEmail(email)
+  return 'Oi! Te enviei um convite no PersonalPro. 1) Crie sua conta com este e-mail' +
+    (e ? `: ${e}` : '') + '. 2) Confirme o e-mail pelo link que chegar (veja o spam). ' +
+    "3) Entre no app, toque no sino ou em 'Meu Personal' e toque em Aceitar. Link: " + INVITE_APP_URL
+}
+// Card da tela inicial do aluno: só texto fixo (nenhum dado do banco); vazio sem convite.
+function inviteBannerHTML(count) {
+  if (!(Number.isFinite(count) && count > 0)) return ''
+  return `<button type="button" class="invite-banner" onclick="navigateTo('my-personal')">
+    <span class="invite-banner-icon">${icon('mail')}</span>
+    <span class="invite-banner-text">Você tem um convite de personal. Toque para aceitar</span>
+    <span class="invite-banner-icon">${icon('chevron-right')}</span>
+  </button>`
 }
 // @@convite-pure:end
 
@@ -6099,6 +6147,31 @@ async function _sendInviteRpc(email) {
   return true
 }
 
+// Último e-mail convidado: o campo é limpo depois do envio, e a mensagem copiada logo em
+// seguida ainda deve levar o e-mail. Zerado no logout (resetAppState).
+let _lastInvitedEmail = ''
+
+async function copyInviteMessage() {
+  const typed = (document.getElementById('invite-email')?.value || '').trim().toLowerCase()
+  const text = inviteStudentMessage(typed || _lastInvitedEmail)
+  let ok = false
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); ok = true }
+  } catch {}
+  if (!ok) {
+    // Fallback: textarea temporária (value, nunca innerHTML) + execCommand.
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
+    document.body.appendChild(ta)
+    ta.select()
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    ta.remove()
+  }
+  toast(ok ? 'Mensagem copiada' : 'Não foi possível copiar. Selecione e copie o texto manualmente.', ok ? 'success' : 'error')
+}
+
 async function sendInvite() {
   const input = document.getElementById('invite-email')
   const btn   = document.getElementById('invite-btn')
@@ -6108,7 +6181,7 @@ async function sendInvite() {
   if (aviso) { toast(aviso, 'info'); return }
   btn.textContent = 'Enviando…'; btn.disabled = true
   try {
-    if (await _sendInviteRpc(email)) { input.value = ''; await loadSentInvites() }
+    if (await _sendInviteRpc(email)) { _lastInvitedEmail = email; input.value = ''; await loadSentInvites() }
   } catch (err) {
     console.error('[convites] invite_student:', err)
     toast(inviteErrorMessage(null), 'error')
@@ -8850,6 +8923,13 @@ function closeBodyDataModal() {
 function remindBodyDataLater() {
   if (profile?.id) _setBodyDataSnooze(profile.id, Date.now() + BODY_DATA_SNOOZE_MS)
   closeBodyDataModal()
+  _goToInviteAfterBodyData()
+}
+
+// Depois de fechar ou salvar "Complete seu perfil": com convite pendente (contagem já lida
+// pelo sino), leva direto para "Meu Personal", onde fica o Aceitar.
+function _goToInviteAfterBodyData() {
+  if (profile?.role === 'student' && _inviteCountSeen > 0 && currentView !== 'my-personal') navigateTo('my-personal')
 }
 
 async function saveBodyDataModal() {
@@ -8869,6 +8949,7 @@ async function saveBodyDataModal() {
     closeBodyDataModal()
     toast('Perfil completo. Obrigado!', 'success')
     if (currentView === 'profile') renderProfile()
+    _goToInviteAfterBodyData()
   } catch (e) {
     msg.textContent = 'Não foi possível salvar. Verifique sua conexão e tente novamente.'
     console.error('[saveBodyDataModal]', e?.message || e)

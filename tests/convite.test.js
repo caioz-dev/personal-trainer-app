@@ -20,7 +20,8 @@ const src = [
   block('convite-pure'),
   `;({ INVITE_RESEND_DAYS, INVITE_OK_MSG, INVITE_ALREADY_MSG, INVITE_SITUACOES, fmtDiaMes, inviteErrorMessage,
      inviteResultMessage, inviteResendState, inviteCanCancel, inviteFormPrecheck, sentInvitesHTML,
-     pendingInvitesHTML, linkedPersonalsHTML, notifItemHTML })`,
+     pendingInvitesHTML, linkedPersonalsHTML, notifItemHTML, inviteBannerHTML, inviteStudentMessage,
+     INVITE_HELP_TEXT, INVITE_APP_URL })`,
 ].join('\n')
 const T = vm.runInNewContext(src, { Date, Number, String, isNaN, JSON })
 
@@ -127,7 +128,8 @@ t('aluno: convite com nome e avatar do personal, aceitar e recusar', () => {
     created_at: iso(AGORA - DIA), expires_at: iso(AGORA + 13 * DIA) }])
   assert.ok(out.includes('ZZ Personal Teste') && out.includes('src="https://example.invalid/a.jpg"'))
   assert.ok(out.includes(`respondInvite('${A}',true)`) && out.includes(`respondInvite('${A}',false)`))
-  assert.ok(out.includes('vale até ' + T.fmtDiaMes(iso(AGORA + 13 * DIA), true))) })
+  assert.ok(out.includes('Toque em Aceitar para ZZ Personal Teste acompanhar seus treinos.'))
+  assert.ok(out.includes('Vale até ' + T.fmtDiaMes(iso(AGORA + 13 * DIA), true))) })
 t('aluno: nome e avatar do banco passam pelo escape; sem nome vira "Personal trainer"', () => {
   const out = T.pendingInvitesHTML([{ id: A, personal_name: '<script>x</script>', personal_avatar_url: '" onerror="alert(1)',
     created_at: iso(AGORA), expires_at: iso(AGORA + 14 * DIA) }, { id: B, personal_name: '  ', created_at: iso(AGORA), expires_at: iso(AGORA) }])
@@ -135,6 +137,39 @@ t('aluno: nome e avatar do banco passam pelo escape; sem nome vira "Personal tra
   assert.ok(!out.includes('" onerror="'))
   assert.ok(out.includes('Personal trainer'))
   assert.ok(T.pendingInvitesHTML(null).includes('Nenhum convite pendente')) })
+
+// ── instrucoes do convite ──
+t('card de convite na tela inicial: aparece com contagem > 0, some com 0, leva a Meu Personal', () => {
+  for (const c of [0, -1, null, undefined, NaN, '2']) assert.strictEqual(T.inviteBannerHTML(c), '', 'sem card: ' + c)
+  const out = T.inviteBannerHTML(3)
+  assert.ok(out.includes('Você tem um convite de personal. Toque para aceitar'))
+  assert.ok(out.includes(`onclick="navigateTo('my-personal')"`) && /^<button type="button"/.test(out))
+  assert.ok(!/\b3\b/.test(out.replace(/<svg[^>]*><\/svg>/g, '')), 'nao interpola dado nenhum')
+  assert.strictEqual(T.inviteBannerHTML(1), T.inviteBannerHTML(7), 'texto fixo')
+  // ligacao no app: usa a contagem do refreshNotifBadge, sem chamada nova
+  const rb = grab(/function _renderInviteBanner\(count\) \{[\s\S]*?\n\}/, '_renderInviteBanner')
+  assert.ok(!/sb\.|rpc\(|fetch\(/.test(rb), 'sem chamada ao banco')
+  assert.ok(/_renderInviteBanner\(count\)/.test(grab(/async function refreshNotifBadge\(\) \{[\s\S]*?\n\}/, 'refreshNotifBadge')))
+  assert.ok(/<div id="invite-banner"><\/div>\s*<div id="history-body">/.test(html), 'card fora do history-body')
+  assert.ok(/_goToInviteAfterBodyData\(\)/.test(grab(/function remindBodyDataLater\(\) \{[\s\S]*?\n\}/, 'remind')))
+  assert.ok(/_goToInviteAfterBodyData\(\)/.test(grab(/async function saveBodyDataModal\(\) \{[\s\S]*?\n\}/, 'save'))) })
+t('mensagem copiada: texto puro com o e-mail sem quebra de linha; sem e-mail, sem os dois-pontos; nunca innerHTML', () => {
+  const m = T.inviteStudentMessage('zz-aluno@example.invalid')
+  assert.ok(m.startsWith('Oi! Te enviei um convite no PersonalPro. 1) Crie sua conta com este e-mail: zz-aluno@example.invalid. 2) Confirme'))
+  assert.ok(m.endsWith("toque no sino ou em 'Meu Personal' e toque em Aceitar. Link: " + T.INVITE_APP_URL))
+  assert.strictEqual(T.INVITE_APP_URL, 'https://personal-trainer-app-ten.vercel.app')
+  assert.ok(T.inviteStudentMessage('').includes('com este e-mail. 2)'), 'sem e-mail')
+  const evil = T.inviteStudentMessage('<img src=x onerror=alert(1)>\n\r\u0007x@example.invalid')
+  assert.ok(evil.includes('<img src=x onerror=alert(1)>x@example.invalid'), 'texto literal, sem controle')
+  assert.ok(!/[\u0000-\u001f]/.test(evil))
+  assert.ok(T.inviteStudentMessage('a'.repeat(400) + '@x.y').includes('a'.repeat(254) + '.'), 'limite 254')
+  const cp = grab(/async function copyInviteMessage\(\) \{[\s\S]*?\n\}/, 'copyInviteMessage')
+  assert.ok(/navigator\.clipboard\.writeText\(text\)/.test(cp) && /ta\.value = text/.test(cp) && /execCommand\('copy'\)/.test(cp))
+  assert.ok(!/innerHTML/.test(cp.replace(/\/\/.*$/gm, '')), 'sem innerHTML (fora de comentario)')
+  assert.ok(/toast\(ok \? 'Mensagem copiada'/.test(cp))
+  // ajuda no card do personal passa por escHtml e o texto e o pedido
+  assert.ok(html.includes('<p class="invite-help">${escHtml(INVITE_HELP_TEXT)}</p>'))
+  assert.strictEqual(T.INVITE_HELP_TEXT, 'Peça para o aluno criar a conta com este e-mail, confirmar o e-mail e tocar no sino (ou em Meu Personal) para Aceitar.') })
 t('aluno: personal vinculado com encerrar; apelido no lugar do nome; escape', () => {
   const out = T.linkedPersonalsHTML([{ id: A, name: 'ZZ Nome Completo', username: 'zz_apelido', avatar_url: null },
                                      { id: B, name: '<b>zz</b>', username: '' }, { id: 'nao-uuid', name: 'ZZ' }])
