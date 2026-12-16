@@ -114,6 +114,11 @@ t('aluno novo quase vazio: folha sem erro, com "Nenhum" e ficha', () => {
   assert.ok(h.includes('Sem ficha.') && h.includes('Treinos (0)') && h.includes('0 registro(s) de execução'))
   assert.ok(typeof T.myDataSheetHTML(null) === 'string' && typeof T.myDataSheetHTML({ treinos: 'x' }) === 'string')
 })
+t('ficha mostra a data de nascimento (dd/mm/aaaa) e "—" sem ela', () => {
+  const d = exemplo(); d.ficha.data_nascimento = '1996-03-07'
+  assert.ok(T.myDataSheetHTML(d).includes('Data de nascimento: 07/03/1996'))
+  assert.ok(T.myDataSheetHTML(exemplo()).includes('Data de nascimento: —'))
+})
 t('todo texto do banco passa por escHtml (XSS)', () => {
   const d = exemplo()
   d.perfil.nome = XSS; d.perfil.usuario = XSS; d.perfil.email = XSS

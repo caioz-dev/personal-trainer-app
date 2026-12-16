@@ -4006,15 +4006,15 @@
   </div>
 </div>
 
-<!-- COMPLETE SEU PERFIL (aluno sem idade/altura/peso) -->
+<!-- COMPLETE SEU PERFIL (aluno sem data de nascimento/idade, altura ou peso) -->
 <div id="body-data-modal" class="routine-modal-overlay" style="display:none">
   <div class="routine-modal-card" style="max-width:420px" role="dialog" aria-modal="true" aria-labelledby="bd-title">
     <div id="bd-title" style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em;margin-bottom:.5rem">Complete seu perfil</div>
-    <p style="font-size:.88rem;color:var(--text-secondary);line-height:1.6;margin:0 0 1rem">Seu personal usa idade, altura e peso para montar e acompanhar seus treinos.</p>
-    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem">
-      <div class="form-group">
-        <label for="bd-age">Idade</label>
-        <input id="bd-age" type="number" class="form-control" placeholder="anos" min="1" max="120" step="1">
+    <p style="font-size:.88rem;color:var(--text-secondary);line-height:1.6;margin:0 0 1rem">Seu personal usa sua idade, altura e peso para montar e acompanhar seus treinos. Pela data de nascimento, a idade se atualiza sozinha; seu personal vê a idade e o dia do seu aniversário.</p>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem">
+      <div class="form-group" style="grid-column:1 / -1">
+        <label for="bd-birth">Data de nascimento</label>
+        <input id="bd-birth" type="date" class="form-control" aria-describedby="bd-msg">
       </div>
       <div class="form-group">
         <label for="bd-height">Altura</label>
@@ -4029,6 +4029,24 @@
     <div style="display:flex;gap:.75rem;justify-content:flex-end;flex-wrap:wrap">
       <button type="button" class="btn btn-outline btn-sm" onclick="remindBodyDataLater()">Lembrar depois</button>
       <button type="button" id="bd-save-btn" class="btn btn-primary btn-sm" onclick="saveBodyDataModal()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- DATA DE NASCIMENTO (aluno com ficha completa, mas sem a data). Mesma camada (9000) do
+     "Complete seu perfil": abaixo dos toasts (9999). Esc ou "Depois" fecham. -->
+<div id="birth-date-modal" class="routine-modal-overlay" style="display:none" onkeydown="if(event.key==='Escape'){event.preventDefault();laterBirthDateModal()}">
+  <div class="routine-modal-card" style="max-width:380px" role="dialog" aria-modal="true" aria-labelledby="bdate-title" aria-describedby="bdate-desc">
+    <div id="bdate-title" style="font-size:1.05rem;font-weight:800;color:var(--text-primary);letter-spacing:-0.02em;margin-bottom:.5rem">Qual é a sua data de nascimento?</div>
+    <p id="bdate-desc" style="font-size:.88rem;color:var(--text-secondary);line-height:1.6;margin:0 0 1rem">Com ela, sua idade se atualiza sozinha. Seu personal vê a idade e o dia do seu aniversário.</p>
+    <div class="form-group">
+      <label for="bdate-input">Data de nascimento</label>
+      <input id="bdate-input" type="date" class="form-control" aria-describedby="bdate-msg" onkeydown="if(event.key==='Enter'){event.preventDefault();saveBirthDateModal()}">
+    </div>
+    <div id="bdate-msg" role="alert" style="font-size:.8rem;color:var(--danger);min-height:1.2em;margin:.25rem 0 .75rem"></div>
+    <div style="display:flex;gap:.75rem;justify-content:flex-end;flex-wrap:wrap">
+      <button type="button" class="btn btn-outline btn-sm" onclick="laterBirthDateModal()">Depois</button>
+      <button type="button" id="bdate-save-btn" class="btn btn-primary btn-sm" onclick="saveBirthDateModal()">Salvar</button>
     </div>
   </div>
 </div>
@@ -4431,10 +4449,12 @@ function resetAppState() {
   ;['live-execution-overlay', 'live-exec-picker-overlay', 'manual-exec-modal-overlay',
     'dup-modal-overlay', 'dup-routine-modal-overlay', 'reorder-modal-overlay',
     'replicate-modal-overlay', 'bulk-delete-modal', 'unlink-modal', 'notif-panel-overlay', 'overlay',
-    'body-data-modal', 'archive-modal', 'ret-modal']
+    'body-data-modal', 'birth-date-modal', 'archive-modal', 'ret-modal']
     .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none' })
   _bodyDataPromptPending = false
   closeMyDataSheet()   // LGPD L-C: a folha "Meus dados" (em memória) não passa para o próximo usuário
+  _birthPromptPending = false
+  _bdayCache = null    // aniversários do personal anterior
 
   // Toasts com "Tentar novamente" guardam closures do usuário anterior (ex.: saveLiveSet,
   // insertWorkoutExecutions com student_id dele) — clicar depois do login de outro usuário
@@ -4613,6 +4633,8 @@ async function boot() {
   await handleDeepLink()
   // Depois dos restores: se um treino foi retomado, a janela fica para o fim dele.
   if (profile.role === 'student') await checkBodyDataPrompt()
+  // Data de nascimento: só se o "Complete seu perfil" não abriu (um por vez).
+  if (profile.role === 'student') await checkBirthDatePrompt()
 }
 
 // Links dos e-mails de notificação (workout/routine/aluno) chegam como
@@ -5096,6 +5118,12 @@ async function refreshNotifBadge() {
       .select('id', { count: 'exact', head: true })
       .eq('personal_id', me.id)
       .eq('lida', false))
+    if (!error) {
+      // Aniversariantes de hoje somam no número até o painel ser aberto hoje (nada gravado).
+      const bd = await loadBirthdays()
+      if (!me || me.id !== uid) return
+      count = (count || 0) + bdayBadgeCount(bd, _bdaySeenGet(uid), hojeLocalISO())
+    }
   }
   if (error) { console.warn('[notifications] refreshNotifBadge:', error); return }
 
@@ -5174,6 +5202,40 @@ async function _invitePollTick() {
   if (d.changed && currentView === 'my-personal') _refreshMyPersonalQuiet(navGen)
 }
 
+// ── Aniversários dos alunos (personal) ──
+// RPC personal_birthdays: só alunos com vínculo ativo, não arquivado e não encerrado; hoje e os
+// próximos 7 dias, com dia/mês (sem ano). Lida uma vez por dia por sessão (sem polling); o painel
+// relê. "Visto hoje" fica neste aparelho (localStorage), sem notificação gravada.
+const BDAY_SEEN_KEY = 'personalpro-bday-seen'
+let _bdayCache = null   // { uid, dia, lista }
+
+async function loadBirthdays(force = false) {
+  const uid = me?.id
+  if (!uid || profile?.role !== 'personal') return []
+  const dia = hojeLocalISO()
+  if (!force && _bdayCache && _bdayCache.uid === uid && _bdayCache.dia === dia) return _bdayCache.lista
+  try {
+    const { data, error } = await sb.rpc('personal_birthdays')
+    if (error) { console.warn('[aniversarios]', error.message); return _bdayCache?.uid === uid ? _bdayCache.lista : [] }
+    if (me?.id !== uid) return []
+    _bdayCache = { uid, dia, lista: Array.isArray(data) ? data : [] }
+    return _bdayCache.lista
+  } catch { return _bdayCache?.uid === uid ? _bdayCache.lista : [] }
+}
+
+function _bdaySeenGet(userId) {
+  try { const v = JSON.parse(localStorage.getItem(BDAY_SEEN_KEY) || '{}')[userId]; return typeof v === 'string' ? v : null }
+  catch { return null }
+}
+
+function _bdaySeenSet(userId, iso) {
+  try {
+    const all = JSON.parse(localStorage.getItem(BDAY_SEEN_KEY) || '{}')
+    all[userId] = iso
+    localStorage.setItem(BDAY_SEEN_KEY, JSON.stringify(all))
+  } catch {}
+}
+
 async function openNotifPanel() {
   if (profile?.role === 'student') { navigateTo('my-personal'); return }
   const overlay = document.getElementById('notif-panel-overlay')
@@ -5183,25 +5245,38 @@ async function openNotifPanel() {
   const listEl = document.getElementById('notif-panel-list')
   listEl.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando…</div>'
 
-  const { data, error } = await sb.from('notifications')
-    .select('id, tipo, mensagem, lida, created_at')
-    .eq('personal_id', me.id)
-    .order('created_at', { ascending: false })
-    .limit(30)
+  const uid = me.id
+  const [res, bd] = await Promise.all([
+    sb.from('notifications')
+      .select('id, tipo, mensagem, lida, created_at')
+      .eq('personal_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(30),
+    loadBirthdays(true)
+  ])
+  if (me?.id !== uid) return
+  const { data, error } = res
+  const hoje = hojeLocalISO()
+  const bdayHTML = bdayPanelHTML(bd, hoje)
+  // Painel aberto: o aniversário de hoje sai do número até amanhã (a lista continua aqui).
+  _bdaySeenSet(uid, hoje)
 
   if (error) {
-    listEl.innerHTML = '<div class="empty-state"><p>Erro ao carregar notificações.</p></div>'
+    listEl.innerHTML = bdayHTML + '<div class="empty-state"><p>Erro ao carregar notificações.</p></div>'
+    refreshNotifBadge()
     return
   }
 
-  listEl.innerHTML = data.length
+  listEl.innerHTML = bdayHTML + (data.length
     ? data.map(notifItemHTML).join('')
-    : '<div class="empty-state"><p>Nenhuma notificação ainda.</p></div>'
+    : '<div class="empty-state"><p>Nenhuma notificação ainda.</p></div>')
 
   const unreadIds = data.filter(n => !n.lida).map(n => n.id)
   if (unreadIds.length) {
     const { error: updErr } = await sb.from('notifications').update({ lida: true }).in('id', unreadIds)
     if (!updErr) refreshNotifBadge()
+  } else {
+    refreshNotifBadge()
   }
 }
 
@@ -6147,6 +6222,7 @@ function myDataSheetHTML(d) {
       `E-mail: ${escHtml(perfil.email || '—')}`,
       `Conta criada em ${exportDate(perfil.conta_criada_em)}`]))}
     ${sec('Ficha', ficha ? lista([
+      `Data de nascimento: ${ficha.data_nascimento ? exportDate(ficha.data_nascimento) : '—'}`,
       `Idade: ${_exNum(ficha.idade, 'anos')}`, `Altura: ${_exNum(ficha.altura_cm, 'cm')}`,
       `Peso: ${_exNum(ficha.peso_kg, 'kg')}`, `Atualizada em ${exportDate(ficha.atualizada_em)}`]) : vazio('Sem ficha.'))}
     ${sec(`Vínculos com personal (${vinculos.length})`, vinculos.length ? lista(vinculos) : vazio('Nenhum.'))}
@@ -7613,9 +7689,14 @@ async function renderStudentSheet(studentId, studentName, gen) {
         ${routineCardsHTML}
       </div>`
 
-    const profileStatsHTML = studentProfileData && (studentProfileData.age || studentProfileData.height_cm || studentProfileData.weight_kg) ? `
+    // Idade efetiva: calculada da data de nascimento; sem data, a idade antiga que o aluno digitou.
+    const sheetAge = idadeEfetiva(studentProfileData, hojeLocalISO())
+    const sheetAgeTitle = studentProfileData?.birth_date
+      ? `Pela data de nascimento (aniversário em ${nascDiaMes(studentProfileData.birth_date)})`
+      : 'Idade informada pelo aluno, sem data de nascimento: pode estar desatualizada'
+    const profileStatsHTML = studentProfileData && (sheetAge != null || studentProfileData.height_cm || studentProfileData.weight_kg) ? `
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.25rem">
-        ${studentProfileData.age       ? `<div style="background:var(--accent-a08);border:1px solid var(--accent-a18);border-radius:var(--radius-lg);padding:.5rem 1rem;text-align:center"><div style="font-size:1.1rem;font-weight:800;color:var(--text-primary)">${studentProfileData.age}</div><div style="font-size:.65rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)">anos</div></div>` : ''}
+        ${sheetAge != null ? `<div title="${escHtml(sheetAgeTitle)}" style="background:var(--accent-a08);border:1px solid var(--accent-a18);border-radius:var(--radius-lg);padding:.5rem 1rem;text-align:center"><div style="font-size:1.1rem;font-weight:800;color:var(--text-primary)">${sheetAge}</div><div style="font-size:.65rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)">anos</div></div>` : ''}
         ${studentProfileData.height_cm ? `<div style="background:var(--accent-a08);border:1px solid var(--accent-a18);border-radius:var(--radius-lg);padding:.5rem 1rem;text-align:center"><div style="font-size:1.1rem;font-weight:800;color:var(--text-primary)">${(studentProfileData.height_cm / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div><div style="font-size:.65rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)">m</div></div>` : ''}
         ${studentProfileData.weight_kg ? `<div style="background:var(--accent-a08);border:1px solid var(--accent-a18);border-radius:var(--radius-lg);padding:.5rem 1rem;text-align:center"><div style="font-size:1.1rem;font-weight:800;color:var(--text-primary)">${studentProfileData.weight_kg}</div><div style="font-size:.65rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)">kg</div></div>` : ''}
       </div>` : ''
@@ -8981,26 +9062,158 @@ async function openNewWorkoutForRoutine(studentId, studentName, routineId, routi
   })
 }
 
-// ── Dados corporais (idade, altura, peso) ──
-// Faixas iguais às dos campos (min/max) do Meu Perfil. Campo vazio vira NaN e cai na validação.
-function readBodyData(ageId, heightId, weightId) {
+// ── Dados corporais (data de nascimento, altura, peso) ──
+// Faixas iguais às dos campos (min/max) do Meu Perfil. Campo vazio vira NaN/'' e cai na validação.
+function readBodyData(birthId, heightId, weightId) {
   return {
-    age:    parseInt(document.getElementById(ageId)?.value),
+    birth:  (document.getElementById(birthId)?.value || '').trim(),
     height: parseFloat(document.getElementById(heightId)?.value),
     weight: parseFloat(document.getElementById(weightId)?.value)
   }
 }
 
-function validateBodyData({ age, height, weight }) {
-  if (!Number.isInteger(age) || age < 1 || age > 120)          return 'Informe sua idade (entre 1 e 120 anos).'
+// @@nascimento-pure:begin
+// Data de nascimento (student_profiles.birth_date, "AAAA-MM-DD"). A idade sai sempre da data e do
+// dia de hoje local; a coluna age antiga só vale para quem ainda não preencheu a data, e é
+// regravada com a idade calculada a cada vez que o aluno salva a data. O banco repete a regra
+// (gatilho student_profiles_check_birth_date: nada no futuro, idade de 10 a 100 anos).
+// Aniversário em 29/02 cai em 28/02 nos anos comuns (igual à RPC personal_birthdays).
+const NASC_IDADE_MIN = 10
+const NASC_IDADE_MAX = 100
+const NASC_ERR_DB = 'Data de nascimento inválida: a idade precisa ficar entre 10 e 100 anos, sem data no futuro.'
+
+function _nascParse(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''))
+  if (!m) return null
+  const y = +m[1], mo = +m[2], d = +m[3]
+  const dt = new Date(Date.UTC(y, mo - 1, d))
+  if (y < 1000 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null
+  return { y, m: mo, d }
+}
+
+// "Hoje" no fuso do aparelho, em AAAA-MM-DD (não usar toISOString: à noite já é amanhã em UTC).
+function hojeLocalISO(now = new Date()) {
+  const p = n => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
+}
+
+function idadeDe(birthISO, hojeISO) {
+  const b = _nascParse(birthISO), h = _nascParse(hojeISO)
+  if (!b || !h) return null
+  let anos = h.y - b.y
+  if (h.m < b.m || (h.m === b.m && h.d < b.d)) anos--
+  return anos
+}
+
+function validarNascimento(iso, hojeISO) {
+  if (!iso) return 'Informe sua data de nascimento.'
+  if (!_nascParse(iso)) return 'Data de nascimento inválida. Confira dia, mês e ano.'
+  if (iso > hojeISO) return 'A data de nascimento não pode ser no futuro.'
+  const anos = idadeDe(iso, hojeISO)
+  if (anos < NASC_IDADE_MIN || anos > NASC_IDADE_MAX)
+    return `Confira a data de nascimento: a idade precisa ficar entre ${NASC_IDADE_MIN} e ${NASC_IDADE_MAX} anos.`
+  return null
+}
+
+// Idade a mostrar: da data, se houver; senão a idade antiga (1 a 120); senão null.
+function idadeEfetiva(sp, hojeISO) {
+  if (sp && sp.birth_date) { const a = idadeDe(sp.birth_date, hojeISO); if (a != null && a >= 0) return a }
+  const n = Number(sp && sp.age)
+  return sp && sp.age != null && Number.isInteger(n) && n >= 1 && n <= 120 ? n : null
+}
+
+// AAAA-MM-DD de (ano, mês 1-12, dia), com o dia limitado ao fim do mês (29/02 -> 28/02).
+function _nascISO(y, m, d) {
+  const ult = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m - 1, Math.min(d, ult))).toISOString().slice(0, 10)
+}
+
+// min/max do <input type="date">: idade de 10 a 100 anos hoje.
+function nascLimites(hojeISO) {
+  const h = _nascParse(hojeISO)
+  if (!h) return { min: '', max: '' }
+  const ini = new Date(_nascISO(h.y - NASC_IDADE_MAX - 1, h.m, h.d) + 'T00:00:00Z')
+  ini.setUTCDate(ini.getUTCDate() + 1)
+  return { min: ini.toISOString().slice(0, 10), max: _nascISO(h.y - NASC_IDADE_MIN, h.m, h.d) }
+}
+
+function nascDiaMes(iso) {
+  const b = _nascParse(iso)
+  return b ? `${String(b.d).padStart(2, '0')}/${String(b.m).padStart(2, '0')}` : ''
+}
+
+// Texto curto ao lado do campo de data no Meu Perfil.
+function nascHint(iso, hojeISO, idadeAntiga) {
+  if (iso && !validarNascimento(iso, hojeISO)) { const a = idadeDe(iso, hojeISO); return `Idade: ${a} ${a === 1 ? 'ano' : 'anos'}` }
+  if (!iso && idadeAntiga != null) return `Você tinha informado ${idadeAntiga} anos. Preencha a data para a idade se atualizar sozinha.`
+  return ''
+}
+
+function validateBodyData({ birth, height, weight }, hojeISO) {
+  const e = validarNascimento(birth, hojeISO)
+  if (e) return e
   if (!Number.isFinite(height) || height < 50 || height > 250) return 'Informe sua altura em centímetros (entre 50 e 250).'
   if (!Number.isFinite(weight) || weight < 1 || weight > 500)  return 'Informe seu peso em kg (entre 1 e 500).'
   return null
 }
 
+// "Complete seu perfil": falta a idade (sem data E sem idade antiga), a altura ou o peso.
+// Quem tem só a idade antiga não vê esta janela: vê o pop-up curto da data (birthPromptShouldOpen).
 function isBodyDataMissing(sp) {
-  return !sp || sp.age == null || sp.height_cm == null || sp.weight_kg == null
+  return !sp || (sp.birth_date == null && sp.age == null) || sp.height_cm == null || sp.weight_kg == null
 }
+
+// "Depois" vale até o fim do dia: guarda a data local do clique e volta em outro dia.
+function birthPromptDue(lastLaterISO, hojeISO) {
+  return !(typeof lastLaterISO === 'string' && lastLaterISO === hojeISO)
+}
+
+// Decide o pop-up da data. ctx: { role, sp, lastLater, hoje, inviteCount, bodyModalOpen,
+// bodyPending, otherModalOpen, workInProgress }. Devolve 'open' | 'skip'.
+function birthPromptDecision(ctx) {
+  if (!ctx || ctx.role !== 'student') return 'skip'
+  if (ctx.bodyModalOpen || ctx.bodyPending) return 'skip'          // um por vez: o outro já pede a data
+  if (!birthPromptDue(ctx.lastLater, ctx.hoje)) return 'skip'
+  const sp = ctx.sp
+  if (!sp || sp.birth_date || isBodyDataMissing(sp)) return 'skip'
+  if (ctx.workInProgress || ctx.otherModalOpen) return 'skip'
+  if (ctx.inviteCount !== 0) return 'skip'                          // convite pendente (ou sem contagem): o convite vem antes
+  return 'open'
+}
+
+// Sino do personal: aniversariantes de hoje contam no número até o painel ser aberto hoje.
+function bdayBadgeCount(lista, seenISO, hojeISO) {
+  if (seenISO === hojeISO) return 0
+  return (Array.isArray(lista) ? lista : []).filter(b => b && b.em_dias === 0).length
+}
+
+const _BDAY_DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+function bdayQuando(emDias, hojeISO) {
+  if (emDias === 0) return 'Hoje'
+  if (emDias === 1) return 'Amanhã'
+  const h = _nascParse(hojeISO)
+  if (!h) return ''
+  const dt = new Date(Date.UTC(h.y, h.m - 1, h.d + emDias))
+  const p = n => String(n).padStart(2, '0')
+  return `${_BDAY_DOW[dt.getUTCDay()]}, ${p(dt.getUTCDate())}/${p(dt.getUTCMonth() + 1)}`
+}
+
+// Seção "Aniversários" no topo do painel do sino. Sem ano nem idade. Vazio -> ''.
+function bdayPanelHTML(lista, hojeISO) {
+  const rows = (Array.isArray(lista) ? lista : []).filter(b => b && Number.isInteger(b.em_dias) && b.em_dias >= 0 && b.em_dias <= 7)
+  if (!rows.length) return ''
+  const itens = rows.map(b => {
+    const nome = (String(b.usuario || '').trim()) || b.nome || 'Aluno'
+    const hoje = b.em_dias === 0
+    return `<div style="display:flex;justify-content:space-between;gap:.75rem;padding:.45rem 0;border-bottom:1px solid var(--neutral-a08)">
+      <span style="font-weight:${hoje ? 700 : 500};color:var(--text-primary)">${escHtml(nome)}</span>
+      <span style="font-size:.8rem;color:${hoje ? 'var(--accent)' : 'var(--text-muted)'};white-space:nowrap">${escHtml(bdayQuando(b.em_dias, hojeISO))}</span>
+    </div>`
+  }).join('')
+  return `<div class="bday-section" style="margin-bottom:1rem">
+    <div class="section-label" style="margin-bottom:.25rem">Aniversários (próximos 7 dias)</div>${itens}</div>`
+}
+// @@nascimento-pure:end
 
 // "Lembrar depois" vale 24h por conta, só neste aparelho (localStorage; se falhar, a janela
 // simplesmente volta no próximo login).
@@ -9030,7 +9243,7 @@ async function checkBodyDataPrompt() {
   if (!uid || profile.role !== 'student' || _bodyDataSnoozed(uid)) return
   let sp
   try {
-    const { data, error } = await sb.from('student_profiles').select('age, height_cm, weight_kg').eq('student_id', uid).maybeSingle()
+    const { data, error } = await sb.from('student_profiles').select('birth_date, age, height_cm, weight_kg').eq('student_id', uid).maybeSingle()
     if (error) return
     sp = data
   } catch { return }
@@ -9041,13 +9254,120 @@ async function checkBodyDataPrompt() {
 }
 
 function _maybeShowPendingBodyDataPrompt() {
-  if (!_bodyDataPromptPending) return
-  _bodyDataPromptPending = false
-  checkBodyDataPrompt()
+  if (_bodyDataPromptPending) { _bodyDataPromptPending = false; checkBodyDataPrompt(); return }
+  if (_birthPromptPending) { _birthPromptPending = false; checkBirthDatePrompt() }
+}
+
+// ── Pop-up da data de nascimento (aluno com ficha completa, mas sem a data) ──
+// "Depois" guarda a data local do clique neste aparelho (nada no banco) e o pop-up volta em
+// outro dia. Nunca para personal, nunca junto com o "Complete seu perfil", nunca com treino ou
+// outro trabalho em andamento e nunca com convite pendente (não cobre o caminho do convite).
+const BIRTH_LATER_KEY = 'personalpro-birthdate-later'
+let _birthPromptPending = false   // havia treino rodando: tenta de novo ao fechar o "Treino Concluído"
+
+function _birthLaterGet(userId) {
+  try { const v = JSON.parse(localStorage.getItem(BIRTH_LATER_KEY) || '{}')[userId]; return typeof v === 'string' ? v : null }
+  catch { return null }
+}
+
+function _birthLaterSet(userId, iso) {
+  try {
+    const all = JSON.parse(localStorage.getItem(BIRTH_LATER_KEY) || '{}')
+    if (iso) all[userId] = iso; else delete all[userId]
+    localStorage.setItem(BIRTH_LATER_KEY, JSON.stringify(all))
+  } catch {}
+}
+
+function _anyModalOpen() {
+  return [...document.querySelectorAll('.routine-modal-overlay')].some(el => getComputedStyle(el).display !== 'none')
+}
+
+async function checkBirthDatePrompt() {
+  const uid = profile?.id
+  if (!uid || profile.role !== 'student') return
+  const hoje = hojeLocalISO()
+  if (!birthPromptDue(_birthLaterGet(uid), hoje)) return
+  if (_bodyDataPromptPending || document.getElementById('body-data-modal')?.style.display === 'flex') return
+  let sp
+  try {
+    const { data, error } = await sb.from('student_profiles').select('birth_date, age, height_cm, weight_kg').eq('student_id', uid).maybeSingle()
+    if (error) return
+    sp = data
+  } catch { return }
+  if (profile?.id !== uid || !sp || sp.birth_date || isBodyDataMissing(sp)) return
+  if (timerInterval || _execPhase) { _birthPromptPending = true; return }
+  let inviteCount = _inviteCountSeen
+  if (!Number.isFinite(inviteCount)) {
+    const r = await refreshNotifBadge()
+    inviteCount = Number.isFinite(r?.count) ? r.count : null
+  }
+  if (profile?.id !== uid) return
+  const d = birthPromptDecision({
+    role: profile.role, sp, lastLater: _birthLaterGet(uid), hoje, inviteCount,
+    bodyModalOpen: document.getElementById('body-data-modal')?.style.display === 'flex',
+    bodyPending: _bodyDataPromptPending, otherModalOpen: _anyModalOpen(), workInProgress: _hasWorkInProgress()
+  })
+  if (d === 'open') openBirthDateModal()
+}
+
+function openBirthDateModal() {
+  const inp = document.getElementById('bdate-input')
+  const lim = nascLimites(hojeLocalISO())
+  inp.min = lim.min; inp.max = lim.max; inp.value = ''
+  inp.removeAttribute('aria-invalid')
+  document.getElementById('bdate-msg').textContent = ''
+  const btn = document.getElementById('bdate-save-btn')
+  btn.disabled = false; btn.textContent = 'Salvar'
+  document.getElementById('birth-date-modal').style.display = 'flex'
+  setTimeout(() => { try { inp.focus() } catch {} }, 0)
+}
+
+function closeBirthDateModal() {
+  document.getElementById('birth-date-modal').style.display = 'none'
+}
+
+function laterBirthDateModal() {
+  if (document.getElementById('bdate-save-btn')?.disabled) return   // salvando: não fecha no meio
+  if (profile?.id) _birthLaterSet(profile.id, hojeLocalISO())
+  closeBirthDateModal()
+}
+
+async function saveBirthDateModal() {
+  const btn = document.getElementById('bdate-save-btn')
+  if (btn.disabled || profile?.role !== 'student') return
+  const inp  = document.getElementById('bdate-input')
+  const msg  = document.getElementById('bdate-msg')
+  const hoje = hojeLocalISO()
+  const iso  = (inp.value || '').trim()
+  const err  = validarNascimento(iso, hoje)
+  if (err) { msg.textContent = err; inp.setAttribute('aria-invalid', 'true'); inp.focus(); return }
+  inp.removeAttribute('aria-invalid')
+  const uid = profile.id
+  btn.disabled = true; btn.textContent = 'Salvando…'
+  try {
+    // Só a própria linha (RLS student_profiles_own); age acompanha a data como reserva.
+    const { data, error } = await sb.from('student_profiles')
+      .update({ birth_date: iso, age: idadeDe(iso, hoje), updated_at: new Date().toISOString() })
+      .eq('student_id', uid).select('student_id')
+    if (error) throw error
+    if (!data || !data.length) throw new Error('ficha não encontrada')
+    _birthLaterSet(uid, null)
+    btn.disabled = false; btn.textContent = 'Salvar'
+    closeBirthDateModal()
+    toast('Data de nascimento salva. Obrigado!', 'success')
+    if (currentView === 'profile') renderProfile()
+  } catch (e) {
+    msg.textContent = e?.code === '23514' ? NASC_ERR_DB : 'Não foi possível salvar. Verifique sua conexão e tente novamente.'
+    console.error('[saveBirthDateModal]', e?.message || e)
+    btn.disabled = false; btn.textContent = 'Salvar'
+  }
 }
 
 function openBodyDataModal(sp) {
-  document.getElementById('bd-age').value    = sp?.age       ?? ''
+  const birth = document.getElementById('bd-birth')
+  const lim = nascLimites(hojeLocalISO())
+  birth.min = lim.min; birth.max = lim.max
+  birth.value = sp?.birth_date ?? ''
   document.getElementById('bd-height').value = sp?.height_cm ?? ''
   document.getElementById('bd-weight').value = sp?.weight_kg ?? ''
   document.getElementById('bd-msg').textContent = ''
@@ -9071,15 +9391,17 @@ function _goToInviteAfterBodyData() {
 }
 
 async function saveBodyDataModal() {
-  const body = readBodyData('bd-age', 'bd-height', 'bd-weight')
-  const err  = validateBodyData(body)
+  const hoje = hojeLocalISO()
+  const body = readBodyData('bd-birth', 'bd-height', 'bd-weight')
+  const err  = validateBodyData(body, hoje)
   const msg  = document.getElementById('bd-msg')
   if (err) { msg.textContent = err; return }
   const btn = document.getElementById('bd-save-btn')
   btn.disabled = true; btn.textContent = 'Salvando…'
   try {
+    // age acompanha a data (reserva para quem lê só a idade).
     const { error } = await sb.from('student_profiles').upsert(
-      { student_id: profile.id, age: body.age, height_cm: body.height, weight_kg: body.weight, updated_at: new Date().toISOString() },
+      { student_id: profile.id, birth_date: body.birth, age: idadeDe(body.birth, hoje), height_cm: body.height, weight_kg: body.weight, updated_at: new Date().toISOString() },
       { onConflict: 'student_id' }
     )
     if (error) throw error
@@ -9089,7 +9411,7 @@ async function saveBodyDataModal() {
     if (currentView === 'profile') renderProfile()
     _goToInviteAfterBodyData()
   } catch (e) {
-    msg.textContent = 'Não foi possível salvar. Verifique sua conexão e tente novamente.'
+    msg.textContent = e?.code === '23514' ? NASC_ERR_DB : 'Não foi possível salvar. Verifique sua conexão e tente novamente.'
     console.error('[saveBodyDataModal]', e?.message || e)
   }
   btn.disabled = false; btn.textContent = 'Salvar'
@@ -9172,8 +9494,11 @@ async function renderProfile() {
           </div>
           <div class="form-grid">
             <div class="form-group">
-              <label>Idade (anos)</label>
-              <input id="prof-age" type="number" class="form-control" placeholder="Ex: 25" min="1" max="120" step="1" required value="${data?.age ?? ''}">
+              <label for="prof-birth">Data de nascimento</label>
+              <input id="prof-birth" type="date" class="form-control" required aria-describedby="prof-birth-hint"
+                     min="${nascLimites(hojeLocalISO()).min}" max="${nascLimites(hojeLocalISO()).max}" value="${escHtml(data?.birth_date ?? '')}"
+                     oninput="document.getElementById('prof-birth-hint').textContent = nascHint(this.value, hojeLocalISO(), ${Number.isInteger(data?.age) ? data.age : 'null'})">
+              <div id="prof-birth-hint" style="font-size:.75rem;color:var(--text-muted);margin-top:.3rem">${escHtml(nascHint(data?.birth_date || '', hojeLocalISO(), Number.isInteger(data?.age) ? data.age : null))}</div>
             </div>
             <div class="form-group">
               <label>Altura (cm)</label>
@@ -9213,15 +9538,16 @@ async function saveProfile(e) {
   e.preventDefault()
   const btn      = document.getElementById('prof-btn')
   const username = (document.getElementById('prof-username')?.value || '').trim() || null
-  const { age, height, weight } = readBodyData('prof-age', 'prof-height', 'prof-weight')
-  const bodyErr  = validateBodyData({ age, height, weight })
+  const hoje     = hojeLocalISO()
+  const { birth, height, weight } = readBodyData('prof-birth', 'prof-height', 'prof-weight')
+  const bodyErr  = validateBodyData({ birth, height, weight }, hoje)
   if (bodyErr) { toast(bodyErr, 'error'); return }
   if (username && username.length > USERNAME_MAX) { toast(`O nome de usuário pode ter no máximo ${USERNAME_MAX} caracteres.`, 'error'); return }
   btn.textContent = 'Salvando…'; btn.disabled = true
   try {
     const [spRes, profRes] = await Promise.all([
       sb.from('student_profiles').upsert(
-        { student_id: profile.id, age, height_cm: height, weight_kg: weight, updated_at: new Date().toISOString() },
+        { student_id: profile.id, birth_date: birth, age: idadeDe(birth, hoje), height_cm: height, weight_kg: weight, updated_at: new Date().toISOString() },
         { onConflict: 'student_id' }
       ),
       sb.from('profiles').update({ username }).eq('id', profile.id)
@@ -9230,9 +9556,10 @@ async function saveProfile(e) {
     if (profRes.error) throw profRes.error
     profile.username = username
     _setBodyDataSnooze(profile.id, null)
+    _birthLaterSet(profile.id, null)
     toast('Perfil salvo com sucesso!', 'success')
   } catch (err) {
-    toast(usernameErrMsg(err) || ('Erro ao salvar perfil: ' + err.message), 'error')
+    toast(err?.code === '23514' ? NASC_ERR_DB : (usernameErrMsg(err) || ('Erro ao salvar perfil: ' + err.message)), 'error')
   }
   btn.textContent = 'Salvar'; btn.disabled = false
 }
@@ -14351,7 +14678,7 @@ async function checkAppVersion(source = 'entry') {
 // edição. Na dúvida conta como "em andamento" — aí fica o toast de antes.
 const _RELOAD_BLOCKING_OVERLAYS = ['execution-overlay', 'live-execution-overlay', 'live-exec-picker-overlay',
   'review-modal', 'comparison-modal', 'timer-modal-overlay', 'password-reset-overlay', 'manual-exec-modal-overlay',
-  'routine-modal', 'unlink-modal', 'body-data-modal', 'bulk-delete-modal', 'dup-modal-overlay',
+  'routine-modal', 'unlink-modal', 'body-data-modal', 'birth-date-modal', 'bulk-delete-modal', 'dup-modal-overlay',
   'dup-routine-modal-overlay', 'reorder-modal-overlay', 'replicate-modal-overlay', 'tpl-folder-modal',
   'tpl-move-modal', 'use-tpl-modal', 'pa-modal', 'pa-review-modal', 'pa-compare-modal', 'archive-modal',
   'mydata-overlay']
@@ -14999,11 +15326,12 @@ function _paKindChanged() {
   }
 }
 
-// Idade do perfil do aluno (student_profiles.age), para pré-preencher; null se não houver.
+// Idade do perfil do aluno para pré-preencher: pela data de nascimento (hoje) ou, sem ela, a
+// idade antiga de student_profiles.age; null se não houver.
 async function _paProfileAge(studentId) {
-  const { data, error } = await sb.from('student_profiles').select('age').eq('student_id', studentId).maybeSingle()
-  if (error || data?.age == null) return null
-  const n = Number(data.age)
+  const { data, error } = await sb.from('student_profiles').select('birth_date, age').eq('student_id', studentId).maybeSingle()
+  if (error || !data) return null
+  const n = idadeEfetiva(data, hojeLocalISO())
   return Number.isInteger(n) && n >= 1 && n <= 120 ? n : null
 }
 
