@@ -3202,10 +3202,6 @@
           <div id="s-email-hint" style="font-size:.78rem;color:var(--text-muted);line-height:1.5;margin-top:.35rem">Se um personal te convidou, use o MESMO e-mail do convite.</div>
         </div>
         <div class="form-group">
-          <label for="s-email2">Confirme o e-mail</label>
-          <input id="s-email2" type="email" class="form-control" placeholder="Digite o e-mail de novo" required autocomplete="off">
-        </div>
-        <div class="form-group">
           <label>Senha</label>
           <div class="pw-wrap"><input id="s-pass" type="password" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw-for="s-pass" aria-controls="s-pass" aria-label="Mostrar senha" aria-pressed="false" onclick="pwToggle(this)"><span data-icon="eye"></span></button></div>
         </div>
@@ -3222,7 +3218,6 @@
         </p>
         <p id="confirm-invite-hint" style="font-size:.88rem;color:var(--text-muted);line-height:1.6;margin:0 0 1rem">Depois de confirmar, entre no app, toque no sino (ou em Meu Personal) e em Aceitar o convite.</p>
         <button id="confirm-resend-btn" type="button" class="btn btn-primary btn-block" onclick="doResendConfirm()">Reenviar e-mail</button>
-        <button id="confirm-fix-email-btn" type="button" class="btn btn-outline btn-block" style="margin-top:.5rem" onclick="fixSignupEmail()">Corrigir e-mail</button>
         <div style="text-align:center;margin-top:.875rem">
           <button class="auth-link" type="button" onclick="hideConfirmEmailPanel()"><span data-icon="arrow-left"></span> Voltar ao login</button>
         </div>
@@ -4440,7 +4435,6 @@ function resetAppState() {
     .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none' })
   _bodyDataPromptPending = false
   closeMyDataSheet()   // LGPD L-C: a folha "Meus dados" (em memória) não passa para o próximo usuário
-  _signupDraft = null  // rascunho do "Corrigir e-mail" (nome e e-mail do cadastro, só em memória)
 
   // Toasts com "Tentar novamente" guardam closures do usuário anterior (ex.: saveLiveSet,
   // insertWorkoutExecutions com student_id dele) — clicar depois do login de outro usuário
@@ -4794,8 +4788,6 @@ function showConfirmEmailPanel(email, sendNow = false) {
   document.getElementById('forgot-form').style.display = 'none'
   document.querySelector('.auth-tabs').style.display   = 'none'
   document.getElementById('confirm-email-addr').textContent = email
-  // "Corrigir e-mail" só quando a tela veio do cadastro deste e-mail (pelo login não há o que preencher).
-  document.getElementById('confirm-fix-email-btn').style.display = _signupDraft?.email === email ? '' : 'none'
   document.getElementById('confirm-email-panel').style.display = 'block'
   setMsg('')
   if (sendNow) doResendConfirm()
@@ -4904,53 +4896,15 @@ async function doLogin(e) {
   btn.textContent = 'Entrar'; btn.disabled = false
 }
 
-// @@signup-orient-pure:begin
-// Orientação no cadastro: e-mail digitado duas vezes e "Corrigir e-mail". O rascunho fica só
-// em memória (nunca em localStorage nem no servidor) e não guarda a senha.
-const SIGNUP_EMAIL_MISMATCH_MSG = 'Os dois e-mails estão diferentes. Digite o mesmo e-mail nos dois campos.'
-
-function signupEmailsMatch(a, b) {
-  const x = String(a ?? '').trim().toLowerCase()
-  return !!x && x === String(b ?? '').trim().toLowerCase()
-}
-
-// Só nome, usuário e e-mail: a senha nunca entra no rascunho.
-function signupDraftOf(f) {
-  return { name: String(f?.name ?? ''), username: String(f?.username ?? ''), email: String(f?.email ?? '') }
-}
-// @@signup-orient-pure:end
-
-let _signupDraft = null
-
-// Volta ao cadastro com nome, usuário e os dois e-mails preenchidos; a senha fica vazia.
-function fixSignupEmail() {
-  const d = _signupDraft
-  switchTab('signup')
-  if (!d) return
-  document.getElementById('s-name').value     = d.name
-  document.getElementById('s-username').value = d.username
-  document.getElementById('s-email').value    = d.email
-  document.getElementById('s-email2').value   = d.email
-  document.getElementById('s-pass').value     = ''
-  document.getElementById('s-email').focus?.()
-}
-
 async function doSignup(e) {
   e.preventDefault()
   const btn = document.getElementById('signup-btn')
+  btn.textContent = 'Criando conta…'; btn.disabled = true
 
   const name     = document.getElementById('s-name').value.trim()
   const username = (document.getElementById('s-username')?.value || '').trim() || null
   const email    = document.getElementById('s-email').value.trim()
-  const email2   = document.getElementById('s-email2').value.trim()
   const pass     = document.getElementById('s-pass').value
-  // E-mails diferentes: nada vai ao servidor.
-  if (!signupEmailsMatch(email, email2)) {
-    setMsg(SIGNUP_EMAIL_MISMATCH_MSG)
-    document.getElementById('s-email2').focus?.()
-    return
-  }
-  btn.textContent = 'Criando conta…'; btn.disabled = true
   // Cadastro público cria sempre aluno — o trigger profiles_enforce_role força isso no
   // banco de qualquer forma. Contas de personal são promovidas manualmente pelo admin.
   const role  = 'student'
@@ -5009,7 +4963,6 @@ async function _finishSignup(authResult, { name, username, email, role }) {
   // Confirmação ligada: sem sessão, nada é gravado pelo app (o gatilho do banco já criou o
   // perfil). Mostra a tela "confirme seu e-mail", com reenvio.
   if (!data.session) {
-    _signupDraft = signupDraftOf({ name, username: username || '', email })   // para "Corrigir e-mail"
     document.getElementById('signup-form').reset()
     showConfirmEmailPanel(email)
     return
