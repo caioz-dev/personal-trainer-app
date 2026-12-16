@@ -16,6 +16,7 @@ node tests/p04-aviso-cadastro.test.js # aviso de cadastro só ao personal com co
 node tests/cadastro-orientacao.test.js # cadastro: aviso do e-mail do convite e instrucao de aceitar o convite
 node tests/senha-olho.test.js     # olho mostrar/ocultar senha: so o type, aria, oculta no envio/pagina oculta/10 s
 node tests/toasts.test.js         # toasts: ×, arrastar, tempos automaticos, pausa, limite de 3, Limpar todas, textContent
+node tests/salvando-travado.test.js # avaliacao, "Nao executado" e registro retroativo: falha solta o botao e da para tentar de novo
 node tests/lgpd.test.js           # LGPD L-A: cadastro sem idade, altura e peso no Auth; modal grava na ficha
 node tests/export.test.js         # LGPD L-C: "Baixar meus dados" (mensagens, arquivo, folha, links de 10 min e escape)
 ```
