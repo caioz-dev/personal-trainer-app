@@ -54,6 +54,14 @@
 -- Copiada do pg_get_functiondef e conferida por md5: 274b4fb8...f060. EXECUTE so
 -- para service_role (sem PUBLIC, anon e authenticated).
 --
+-- Atualizado em 2026-12-16 (data de nascimento, pedido do Luan): secao 15, coluna
+-- student_profiles.birth_date, gatilho student_profiles_check_birth_date e RPC
+-- personal_birthdays; export_my_data (secao 12b) ganha 'data_nascimento' na ficha.
+-- Aplicado com data-nascimento-run.sql (ensaio com ROLLBACK antes; guardas no run).
+-- Copiadas do pg_get_functiondef e conferidas por md5: personal_birthdays
+-- 2705b669...cb86, student_profiles_check_birth_date 4c2b4fce...c6e1,
+-- export_my_data 3db5e2a9...c149.
+--
 -- Este arquivo documenta o banco; ele NAO e uma migration. Nao rodar.
 -- A ordem e a forma (CREATE TABLE com constraints separadas) foram montadas a
 -- partir dos metadados e podem diferir do DDL original que criou os objetos.
@@ -1429,6 +1437,7 @@ revoke all on table public.export_requests from public, anon, authenticated;
 -- 12b. export_my_data: SECURITY DEFINER, search_path = '', dono postgres.
 -- Privilegio EXECUTE (proacl): postgres, authenticated, service_role.
 -- So aluno (role = 'student'); 1 vez por minuto (PT429).
+-- 2026-12-16: a ficha passou a trazer 'data_nascimento' (secao 15); md5 3db5e2a9...c149.
 CREATE OR REPLACE FUNCTION public.export_my_data()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -1485,7 +1494,7 @@ begin
         from public.profiles p join auth.users u on u.id = p.id
        where p.id = v_me),
     'ficha', (
-      select jsonb_build_object('idade', sp.age, 'altura_cm', sp.height_cm,
+      select jsonb_build_object('idade', sp.age, 'data_nascimento', sp.birth_date, 'altura_cm', sp.height_cm,
                                 'peso_kg', sp.weight_kg, 'atualizada_em', sp.updated_at)
         from public.student_profiles sp where sp.student_id = v_me),
     'vinculos', coalesce((
@@ -1661,6 +1670,73 @@ $function$;
 
 revoke all     on function public.signup_notify_targets(uuid) from public, anon, authenticated;
 grant  execute on function public.signup_notify_targets(uuid) to service_role;
+
+-- ── 15. Data de nascimento (2026-12-16) ─────────────────────────────────────
+-- Idade sempre calculada da data; a coluna age fica como reserva para quem ainda
+-- nao preencheu (o app regrava age com a idade calculada ao salvar a data).
+-- Sem grant novo: authenticated ja tem SELECT/INSERT/UPDATE de tabela em
+-- student_profiles, sempre sob a RLS (student_profiles_own: o aluno grava a propria
+-- linha; student_profiles_personal_select: o personal com vinculo ativo so le).
+
+-- 15a. Coluna (nula; nasce vazia em todas as linhas).
+alter table public.student_profiles add column birth_date date;
+comment on column public.student_profiles.birth_date is 'Data de nascimento; idade efetiva = calculada desta, senao age (legado)';
+
+-- 15b. Validacao no banco: nada no futuro, idade de 10 a 100 anos (23514). Gatilho
+-- (nao CHECK: depende do dia de hoje). Pula quando a data nao mudou.
+-- search_path = '', SECURITY INVOKER. EXECUTE (proacl): postgres, service_role.
+CREATE OR REPLACE FUNCTION public.student_profiles_check_birth_date()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare v_hoje date := (now() at time zone 'America/Sao_Paulo')::date; v_anos int;
+begin
+  if new.birth_date is null then return new; end if;
+  if tg_op = 'UPDATE' and new.birth_date is not distinct from old.birth_date then return new; end if;
+  if new.birth_date > v_hoje then
+    raise exception 'Data de nascimento no futuro' using errcode = '23514'; end if;
+  v_anos := extract(year from age(v_hoje, new.birth_date))::int;
+  if v_anos < 10 or v_anos > 100 then
+    raise exception 'Data de nascimento fora de 10 a 100 anos' using errcode = '23514'; end if;
+  return new;
+end $function$;
+
+revoke execute on function public.student_profiles_check_birth_date() from public, anon, authenticated;
+
+CREATE TRIGGER student_profiles_check_birth_date BEFORE INSERT OR UPDATE OF birth_date ON public.student_profiles FOR EACH ROW EXECUTE FUNCTION student_profiles_check_birth_date();
+
+-- 15c. Aniversarios para o sino do personal: so alunos com vinculo ativo, nao
+-- arquivado e nao encerrado de quem chama; hoje e os proximos 7 dias, dia/mes sem
+-- ano. 29/02 cai em 28/02 nos anos comuns. Aluno ou nao-personal: nenhuma linha.
+-- SECURITY DEFINER, search_path = '', dono postgres.
+-- Privilegio EXECUTE (proacl): postgres, authenticated, service_role (sem PUBLIC e anon).
+CREATE OR REPLACE FUNCTION public.personal_birthdays()
+ RETURNS TABLE(student_id uuid, nome text, usuario text, dia integer, mes integer, em_dias integer)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with hoje as (select (now() at time zone 'America/Sao_Paulo')::date as d),
+  janela as (select (h.d + g)::date as dia, g from hoje h, generate_series(0, 7) g)
+  select sp.student_id, p.name, p.username,
+         extract(day from sp.birth_date)::int, extract(month from sp.birth_date)::int, j.g
+    from public.student_profiles sp
+    join public.profiles p on p.id = sp.student_id
+    join janela j on to_char(j.dia, 'MM-DD') = case
+         when to_char(sp.birth_date, 'MM-DD') = '02-29'
+          and extract(day from make_date(extract(year from j.dia)::int, 3, 1) - 1) = 28
+         then '02-28' else to_char(sp.birth_date, 'MM-DD') end
+   where sp.birth_date is not null
+     and exists (select 1 from public.profiles me where me.id = auth.uid() and me.role = 'personal')
+     and exists (select 1 from public.personal_students ps
+                  where ps.personal_id = auth.uid() and ps.student_id = sp.student_id
+                    and ps.active and ps.archived_at is null and ps.ended_at is null)
+   order by j.g, p.name
+$function$;
+
+revoke execute on function public.personal_birthdays() from public, anon;
+grant  execute on function public.personal_birthdays() to authenticated;
 
 -- ============================================================================
 -- FIM - REFERENCIA, NAO REAPLICAR
