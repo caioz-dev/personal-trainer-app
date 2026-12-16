@@ -1372,6 +1372,13 @@
     /* A pilha não captura toque nos vãos (só os toasts e o "Limpar todas" recebem clique). */
     .toast-wrap { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 9999; display: flex; flex-direction: column; gap: .5rem; pointer-events: none; }
     .toast-wrap > * { pointer-events: auto; }
+
+    /* ---- MOSTRAR/OCULTAR SENHA ---- */
+    .pw-wrap { position: relative; }
+    .pw-wrap .form-control { padding-right: 2.75rem; }
+    .pw-toggle { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem; background: none; border: none; border-radius: 8px; color: var(--text-muted); cursor: pointer; padding: 0; font-size: 1.05rem; }
+    .pw-toggle:hover, .pw-toggle[aria-pressed="true"] { color: var(--text-primary); }
+    .pw-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     /* touch-action pan-y: o arrasto lateral vai para os pointer events; a rolagem vertical continua. */
     .toast { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
     .toast-msg { flex: 1; min-width: 0; }
@@ -3157,7 +3164,7 @@
         </div>
         <div class="form-group">
           <label>Senha</label>
-          <input id="l-pass" type="password" class="form-control" placeholder="••••••••" required>
+          <div class="pw-wrap"><input id="l-pass" type="password" class="form-control" placeholder="••••••••" autocomplete="current-password" required><button type="button" class="pw-toggle" data-pw-for="l-pass" aria-controls="l-pass" aria-label="Mostrar senha" aria-pressed="false" onclick="pwToggle(this)"><span data-icon="eye"></span></button></div>
         </div>
         <button id="login-btn" type="submit" class="btn btn-primary btn-block">Entrar</button>
         <div style="text-align:center;margin-top:.875rem">
@@ -3191,11 +3198,12 @@
         </div>
         <div class="form-group">
           <label>Email</label>
-          <input id="s-email" type="email" class="form-control" placeholder="seu@email.com" required>
+          <input id="s-email" type="email" class="form-control" placeholder="seu@email.com" required aria-describedby="s-email-hint">
+          <div id="s-email-hint" style="font-size:.78rem;color:var(--text-muted);line-height:1.5;margin-top:.35rem">Se um personal te convidou, use o MESMO e-mail do convite.</div>
         </div>
         <div class="form-group">
           <label>Senha</label>
-          <input id="s-pass" type="password" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" required>
+          <div class="pw-wrap"><input id="s-pass" type="password" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw-for="s-pass" aria-controls="s-pass" aria-label="Mostrar senha" aria-pressed="false" onclick="pwToggle(this)"><span data-icon="eye"></span></button></div>
         </div>
         <button id="signup-btn" type="submit" class="btn btn-primary btn-block">Criar Conta</button>
       </form>
@@ -3208,6 +3216,7 @@
           Abra o e-mail e clique no link para ativar a conta; depois é só fazer login.
           Não chegou? Confira o spam ou reenvie.
         </p>
+        <p id="confirm-invite-hint" style="font-size:.88rem;color:var(--text-muted);line-height:1.6;margin:0 0 1rem">Depois de confirmar, entre no app, toque no sino (ou em Meu Personal) e em Aceitar o convite.</p>
         <button id="confirm-resend-btn" type="button" class="btn btn-primary btn-block" onclick="doResendConfirm()">Reenviar e-mail</button>
         <div style="text-align:center;margin-top:.875rem">
           <button class="auth-link" type="button" onclick="hideConfirmEmailPanel()"><span data-icon="arrow-left"></span> Voltar ao login</button>
@@ -3542,11 +3551,11 @@
     <form onsubmit="doResetPassword(event)">
       <div class="form-group">
         <label>Nova senha</label>
-        <input id="rp-pass" type="password" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" required>
+        <div class="pw-wrap"><input id="rp-pass" type="password" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw-for="rp-pass" aria-controls="rp-pass" aria-label="Mostrar senha" aria-pressed="false" onclick="pwToggle(this)"><span data-icon="eye"></span></button></div>
       </div>
       <div class="form-group">
         <label>Confirmar nova senha</label>
-        <input id="rp-confirm" type="password" class="form-control" placeholder="Repita a nova senha" minlength="6" required>
+        <div class="pw-wrap"><input id="rp-confirm" type="password" class="form-control" placeholder="Repita a nova senha" minlength="6" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw-for="rp-confirm" aria-controls="rp-confirm" aria-label="Mostrar senha" aria-pressed="false" onclick="pwToggle(this)"><span data-icon="eye"></span></button></div>
       </div>
       <button id="rp-btn" type="submit" class="btn btn-primary btn-block">Salvar nova senha</button>
     </form>
@@ -4056,6 +4065,7 @@ const ICONS = {
   'copy': '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   'dumbbell': '<path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/>',
   'eye': '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   'file-down': '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
   'file-bar-chart': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 18v-2"/><path d="M12 18v-4"/><path d="M16 18v-6"/>',
   'folder': '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
@@ -4283,11 +4293,63 @@ function _restoreUserDom() {
 // B29: senha digitada (login, cadastro, nova senha) não fica no DOM depois de entrar ou sair.
 // Os formulários de autenticação ficam fora do _restoreUserDom; aqui só os campos de senha.
 function _clearPasswordFields() {
+  pwHideAll()   // senha à mostra (type text) também precisa ser limpa
   for (const f of document.querySelectorAll('input[type="password"]')) {
     f.value = ''
     if (f.hasAttribute('value')) f.removeAttribute('value')
   }
 }
+
+// @@pw-toggle:begin
+// Olho "mostrar/ocultar senha". Só troca input.type e os atributos do botão: nunca lê, loga
+// nem guarda a senha. Volta a ocultar no envio do formulário, ao trocar de tela, com a página
+// oculta e depois de ~10 s fora do campo (e do botão).
+const PW_HIDE_AFTER_BLUR_MS = 10000
+
+function _pwInputOf(btn) { return document.getElementById(btn?.dataset?.pwFor || '') }
+
+function pwSetVisible(btn, show) {
+  const input = _pwInputOf(btn)
+  if (!input) return
+  input.type = show ? 'text' : 'password'
+  btn.setAttribute('aria-pressed', show ? 'true' : 'false')
+  btn.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha')
+  btn.title = show ? 'Ocultar senha' : 'Mostrar senha'
+  const ic = btn.querySelector('[data-icon]')
+  if (ic) { ic.dataset.icon = show ? 'eye-off' : 'eye'; ic.innerHTML = icon(ic.dataset.icon) }   // só o ícone (constante)
+}
+
+function pwToggle(btn) {
+  const input = _pwInputOf(btn)
+  if (input) pwSetVisible(btn, input.type === 'password')
+}
+
+function pwHideAll() {
+  for (const btn of document.querySelectorAll('.pw-toggle')) {
+    clearTimeout(btn.closest('.pw-wrap')?._pwBlurTimer)
+    if (btn.getAttribute('aria-pressed') === 'true' || _pwInputOf(btn)?.type === 'text') pwSetVisible(btn, false)
+  }
+}
+
+// Fora do campo e do botão por PW_HIDE_AFTER_BLUR_MS: oculta. Voltar ao campo cancela.
+function _pwInitWatchers() {
+  for (const wrap of document.querySelectorAll('.pw-wrap')) {
+    wrap.addEventListener('focusin', () => { clearTimeout(wrap._pwBlurTimer); wrap._pwBlurTimer = null })
+    wrap.addEventListener('focusout', () => {
+      clearTimeout(wrap._pwBlurTimer)
+      wrap._pwBlurTimer = setTimeout(() => {
+        wrap._pwBlurTimer = null
+        const btn = wrap.querySelector('.pw-toggle')
+        if (btn) pwSetVisible(btn, false)
+      }, PW_HIDE_AFTER_BLUR_MS)
+    })
+  }
+  // Captura: roda antes do onsubmit do formulário, então o campo já volta a "password".
+  document.addEventListener('submit', pwHideAll, true)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pwHideAll() })
+}
+document.addEventListener('DOMContentLoaded', _pwInitWatchers)
+// @@pw-toggle:end
 
 function resetAppState() {
   _clearSchemaRetry()   // S10: nova tentativa da checagem de colunas é da sessão anterior
@@ -4596,12 +4658,14 @@ async function handleDeepLink() {
 // AUTH UI
 // ─────────────────────────────────────────────
 function showAuthSection() {
+  pwHideAll()
   document.getElementById('boot-loading').style.display = 'none'
   document.getElementById('auth-section').style.display = 'block'
   document.getElementById('app-section').style.display  = 'none'
 }
 
 function switchTab(t) {
+  pwHideAll()
   document.getElementById('login-form').style.display  = t === 'login'  ? 'block' : 'none'
   document.getElementById('signup-form').style.display = t === 'signup' ? 'block' : 'none'
   document.getElementById('forgot-form').style.display = 'none'
@@ -4613,6 +4677,7 @@ function switchTab(t) {
 }
 
 function showForgotPassword() {
+  pwHideAll()
   document.getElementById('login-form').style.display  = 'none'
   document.getElementById('signup-form').style.display = 'none'
   document.getElementById('forgot-form').style.display = 'block'
@@ -4621,6 +4686,7 @@ function showForgotPassword() {
 }
 
 function hideForgotPassword() {
+  pwHideAll()
   document.getElementById('forgot-form').style.display = 'none'
   document.getElementById('login-form').style.display  = 'block'
   document.querySelector('.auth-tabs').style.display   = ''
@@ -4649,6 +4715,7 @@ async function doForgotPassword(e) {
 }
 
 function showResetPasswordForm() {
+  pwHideAll()
   const overlay = document.getElementById('password-reset-overlay')
   if (!overlay) return
   overlay.style.display = 'flex'
@@ -4715,6 +4782,7 @@ function _emailRedirectTo() { return location.origin + '/' }
 function showConfirmEmailPanel(email, sendNow = false) {
   if (!email) { setMsg('Digite seu e-mail no campo acima para reenviar a confirmação.'); return }
   _confirmEmail = email
+  pwHideAll()
   document.getElementById('login-form').style.display  = 'none'
   document.getElementById('signup-form').style.display = 'none'
   document.getElementById('forgot-form').style.display = 'none'

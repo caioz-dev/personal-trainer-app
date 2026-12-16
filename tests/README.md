@@ -13,6 +13,8 @@ node tests/convite.test.js        # convites de vínculo (S15): textos, reenvio 
 node tests/convite-poll.test.js   # convite em tempo quase real: timer único de 30 s, parado no logout e com a aba oculta
 node tests/treino-rascunho.test.js # registro ao vivo e treino guiado: rascunho do digitado, Wake Lock e aviso ao reabrir
 node tests/p04-aviso-cadastro.test.js # aviso de cadastro só ao personal com convite pendente (edge function, estático)
+node tests/cadastro-orientacao.test.js # cadastro: aviso do e-mail do convite e instrucao de aceitar o convite
+node tests/senha-olho.test.js     # olho mostrar/ocultar senha: so o type, aria, oculta no envio/pagina oculta/10 s
 node tests/toasts.test.js         # toasts: ×, arrastar, tempos automaticos, pausa, limite de 3, Limpar todas, textContent
 node tests/lgpd.test.js           # LGPD L-A: cadastro sem idade, altura e peso no Auth; modal grava na ficha
 node tests/export.test.js         # LGPD L-C: "Baixar meus dados" (mensagens, arquivo, folha, links de 10 min e escape)
