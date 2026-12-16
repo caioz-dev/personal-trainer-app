@@ -19,6 +19,7 @@ node tests/toasts.test.js         # toasts: ×, arrastar, tempos automaticos, pa
 node tests/salvando-travado.test.js # avaliacao, "Nao executado" e registro retroativo: falha solta o botao e da para tentar de novo
 node tests/lgpd.test.js           # LGPD L-A: cadastro sem idade, altura e peso no Auth; modal grava na ficha
 node tests/export.test.js         # LGPD L-C: "Baixar meus dados" (mensagens, arquivo, folha, links de 10 min e escape)
+node tests/nascimento.test.js     # data de nascimento: idade calculada, validacao 10-100, pop-up "Depois" e aniversarios no sino
 ```
 
 Cada arquivo imprime `N/N testes OK` e sai com código 1 se algum falhar.

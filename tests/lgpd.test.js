@@ -20,10 +20,10 @@ t('caminho sem confirmacao cria ficha vazia', () => {
   const s = fn('_finishSignup')
   assert.ok(/from\('student_profiles'\)\.insert\(\{\s*student_id: userId, updated_at/.test(s))
   assert.ok(!/\bage\b|height_cm|weight_kg|\bbody\./.test(s)) })
-t('modal "Complete seu perfil" continua gravando os 3 campos em student_profiles', () => {
+t('modal "Complete seu perfil" grava data de nascimento (e a idade calculada), altura e peso em student_profiles', () => {
   const s = fn('saveBodyDataModal')
   assert.ok(/from\('student_profiles'\)\.upsert\(/.test(s))
-  for (const k of ['age: body.age', 'height_cm: body.height', 'weight_kg: body.weight']) assert.ok(s.includes(k), k) })
+  for (const k of ['birth_date: body.birth', 'age: idadeDe(body.birth, hoje)', 'height_cm: body.height', 'weight_kg: body.weight']) assert.ok(s.includes(k), k) })
 t('app nao le o metadado do Auth', () => {
   assert.ok(!/user_metadata|raw_user_meta_data/.test(code)) })
 
