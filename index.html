@@ -3635,7 +3635,7 @@
                 placeholder="Ex: senti dor no ombro, precisei reduzir a carga…"></textarea>
     </div>
 
-    <button class="btn btn-success btn-block" style="margin-top:1.25rem" onclick="submitReview()">Continuar <span data-icon="arrow-right"></span></button>
+    <button id="review-submit-btn" class="btn btn-success btn-block" style="margin-top:1.25rem" onclick="submitReview()">Continuar <span data-icon="arrow-right"></span></button>
     <div style="text-align:center;margin-top:.75rem">
       <button class="auth-link" onclick="skipReview()">Pular avaliação</button>
     </div>
@@ -4197,7 +4197,7 @@ let _liveStartTimestamp   = null
 const LIVE_EXEC_STATE_KEY = 'personalpro-live-exec-state'   // localStorage: snapshot da sessão ao vivo em andamento, para retomar após F5/fechamento
 
 let _pendingReviewFinalTime = null
-let _pendingExecutionsSave  = null   // Promise que só resolve após salvar workout_executions com sucesso
+let _pendingExecutionsSave  = null   // Promise da gravação dos "Não executado": true gravou, false falhou (.result marca o fim)
 let _selectedFeeling        = null
 let _selectedEffort         = null
 let _selectedWorkoutIds     = new Set()
@@ -5000,7 +5000,7 @@ async function doLogout() {
   let saveTimedOut = false
   if (_pendingExecutionsSave) {
     saveTimedOut = !(await Promise.race([
-      _pendingExecutionsSave.then(() => true),
+      _pendingExecutionsSave.then(ok => ok !== false),   // falhou = não gravou: avisa como no tempo esgotado
       new Promise(r => setTimeout(() => r(false), 3000))
     ]))
   }
@@ -22082,52 +22082,66 @@ function selectEffort(val) {
   )
 }
 
+let _reviewSaving = false   // envio da avaliação em curso (trava clique duplo e o "Tentar novamente")
+
 async function submitReview() {
+  const modal = document.getElementById('review-modal')
+  // Também é o "Tentar novamente" do toast: só age com o modal aberto e sem envio em curso.
+  if (_reviewSaving || modal.style.display !== 'flex') return
   const notes = document.getElementById('review-modal-notes').value.trim() || null
   // Captura antes de qualquer await (como em saveWorkoutExecutions): liga a avaliação à
   // sessão executada. Sem id válido, grava sem sessão em vez de inventar um.
   const sessionId = UUID_V4_RE.test(_execSessionId || '') ? _execSessionId : null
-  document.getElementById('review-modal').style.display = 'none'
   if (currentWorkoutData && (_selectedFeeling || _selectedEffort || notes)) {
     if (!sessionId) console.warn('[submitReview] sessão sem id válido; avaliação gravada sem session_id')
-    // Aguarda a avaliação ser salva (com retry em caso de falha) antes de seguir para a tela de conclusão
-    await saveReviewWithRetry({
-      workout_id:       currentWorkoutData.id,
-      student_id:       profile.id,
-      session_id:       sessionId,
-      feeling:          _selectedFeeling || null,
-      perceived_effort: _selectedEffort  || null,
-      notes
-    })
+    // O modal fica aberto durante o envio: em falha o botão volta ao normal e o aluno toca
+    // "Continuar" de novo (ou "Tentar novamente" no aviso), com o que preencheu intacto.
+    const btn = document.getElementById('review-submit-btn')
+    const btnHtml = btn?.innerHTML
+    _reviewSaving = true
+    if (btn) { btn.disabled = true; btn.textContent = 'Salvando…' }
+    let ok = false
+    try {
+      ok = await saveReview({
+        workout_id:       currentWorkoutData.id,
+        student_id:       profile.id,
+        session_id:       sessionId,
+        feeling:          _selectedFeeling || null,
+        perceived_effort: _selectedEffort  || null,
+        notes
+      })
+    } finally {
+      _reviewSaving = false
+      if (btn) { btn.disabled = false; btn.innerHTML = btnHtml }
+    }
+    // Falhou (erro já avisado) ou o aluno tocou "Pular avaliação" durante o envio.
+    if (!ok || modal.style.display !== 'flex') return
   }
+  modal.style.display = 'none'
   showComparisonModal(_pendingReviewFinalTime)
 }
 
-// Só resolve quando o insert tiver sucesso; em falha real (inclusive erro de rede,
-// que rejeita a Promise em vez de resolver com {error}) mostra toast com "Tentar novamente"
-// e tenta de novo somente quando o usuário clicar.
+// Uma tentativa: true se gravou. Em falha real (inclusive erro de rede, que rejeita a
+// Promise em vez de resolver com {error}) mostra o erro com "Tentar novamente", que é um
+// atalho para submitReview — o botão "Continuar" do modal faz o mesmo.
 // Com session_id é upsert (UNIQUE em session_id): se a 1ª tentativa gravou e só a resposta
-// se perdeu, o "Tentar novamente" atualiza a mesma linha em vez de duplicar a avaliação.
-function saveReviewWithRetry(payload) {
-  return new Promise(resolve => {
-    const attempt = async () => {
-      try {
-        const { error } = payload.session_id
-          ? await sb.from('workout_reviews').upsert(payload, { onConflict: 'session_id' })
-          : await sb.from('workout_reviews').insert(payload)
-        if (error) throw error
-        resolve()
-      } catch (err) {
-        console.error('[submitReview]', err?.message || err)
-        toast('Não foi possível salvar sua avaliação. Verifique sua conexão e tente novamente.', 'error', {
-          autoCloseMs: 30000,   // sem outro caminho: o modal já fechou e a Promise só resolve no sucesso
-          actionLabel: 'Tentar novamente',
-          onAction: attempt
-        })
-      }
-    }
-    attempt()
-  })
+// se perdeu, tentar de novo atualiza a mesma linha em vez de duplicar a avaliação.
+async function saveReview(payload) {
+  try {
+    const { error } = payload.session_id
+      ? await sb.from('workout_reviews').upsert(payload, { onConflict: 'session_id' })
+      : await sb.from('workout_reviews').insert(payload)
+    if (error) throw error
+    return true
+  } catch (err) {
+    console.error('[submitReview]', err?.message || err)
+    toast('Não foi possível salvar sua avaliação. Verifique sua conexão e tente novamente.', 'error', {
+      autoCloseMs: 30000,
+      actionLabel: 'Tentar novamente',
+      onAction: submitReview
+    })
+    return false
+  }
 }
 
 function skipReview() {
@@ -22255,18 +22269,24 @@ function showComparisonModal(finalTime) {
   document.getElementById('comparison-modal').style.display = 'flex'
 
   // O salvamento dos "Não executado" já foi disparado em finishWorkout (ou no restore da
-  // fase 'review'); a Promise só resolve quando a gravação realmente tiver sucesso (com
-  // retry), e é isso que finishAndCloseComparison espera antes de liberar "Treino Concluído".
+  // fase 'review'); finishAndCloseComparison espera a Promise (true = gravou) antes de
+  // liberar "Treino Concluído" e, se ela falhou, tenta de novo.
   // Fallback defensivo: se por algum caminho ainda não houver Promise, dispara aqui.
   if (!_pendingExecutionsSave) _pendingExecutionsSave = saveWorkoutExecutions(workout.id)
 }
 
 async function finishAndCloseComparison() {
   const btn = document.getElementById('comparison-close-btn')
+  if (btn?.disabled) return   // já salvando (clique duplo ou "Tentar novamente" do aviso)
+  // Falhou antes (agora ou ainda na avaliação): tocar "Fechar" tenta de novo (é idempotente).
+  if (_pendingExecutionsSave?.result === false && currentWorkoutData)
+    _pendingExecutionsSave = saveWorkoutExecutions(currentWorkoutData.id)
   if (_pendingExecutionsSave) {
     if (btn) { btn.disabled = true; btn.textContent = 'Salvando…' }
-    await _pendingExecutionsSave
+    const ok = await _pendingExecutionsSave
     if (btn) { btn.disabled = false; btn.textContent = 'Fechar' }
+    // Erro já avisado: o comparativo segue aberto com "Fechar" ativo para tentar de novo.
+    if (ok === false) return
   }
   dismissComparison()
   // Meu Histórico atrás do overlay foi montado antes do treino: recarrega para a sessão nova
@@ -22331,87 +22351,89 @@ function saveWorkoutExecutions(workoutId) {
     return Promise.resolve()
   }
 
-  // Só resolve quando a checagem e a gravação tiverem sucesso; falha na checagem mostra
-  // toast com "Tentar novamente" (antes era um return silencioso que perdia os placeholders).
-  return new Promise(resolve => {
-    const attempt = async () => {
-      // exerciseExecutions (memória local) pode estar vazio mesmo já havendo séries reais no
-      // banco pra esse exercício nesta sessão (ex: série salva por outra aba). A checagem é
-      // por session_id: só olha esta ocorrência do treino, sem janela de dia.
-      let existing
-      try {
-        const { data, error } = await sb.from('workout_executions')
-          .select('exercise_id')
-          .eq('session_id', sessionId)
-          .in('exercise_id', pendingIds)
-        if (error) throw error
-        existing = data || []
-      } catch (err) {
-        console.error('[saveWorkoutExecutions] erro ao checar execuções já existentes:', err?.message || err)
-        toast('Não foi possível conferir os dados do seu treino. Verifique sua conexão e tente novamente.', 'error', {
-          autoCloseMs: 30000,   // sem outro caminho: "Fechar" do comparativo espera esta Promise
-          actionLabel: 'Tentar novamente',
-          onAction: attempt
-        })
-        return
-      }
-      const alreadyRecorded = new Set(existing.map(r => r.exercise_id))
-
-      // Mesmo session_id e um executed_at do cliente (como nas séries salvas em saveExecSet),
-      // pra o "Não executado" agrupar com a sessão no histórico em vez de virar outro card.
-      const records = pendingIds
-        .filter(id => !alreadyRecorded.has(id))
-        .map(id => ({
-          workout_id:            workoutId,
-          exercise_id:           id,
-          student_id:            studentId,
-          set_number:            1,
-          session_id:            sessionId,
-          is_manual:             false,
-          executed_at:           executedAt,
-          weight_executed:       null,
-          reps_executed:         null,
-          duration_executed_min: null,
-          distance_executed_km:  null,
-          speed_executed_kmh:    null,
-          ...(dayNames[id] ? { exercise_name_executed: dayNames[id] } : {}),
-          ...(dayPlans[id] || {})
-        }))
-
-      // ignoreDuplicates (ON CONFLICT DO NOTHING): se a série 1 já existir — real, ou o
-      // placeholder de uma tentativa cuja resposta se perdeu — não sobrescreve nem duplica.
-      if (records.length) await insertWorkoutExecutions(records, { onConflict: 'session_id,exercise_id,set_number' })
-      resolve()
+  // Uma tentativa: resolve true quando a checagem e a gravação derem certo, false em falha
+  // (erro avisado com "Tentar novamente"). p.result marca o fim, para "Fechar" do comparativo
+  // e o aviso saberem que precisam disparar outra tentativa.
+  const attempt = async () => {
+    // exerciseExecutions (memória local) pode estar vazio mesmo já havendo séries reais no
+    // banco pra esse exercício nesta sessão (ex: série salva por outra aba). A checagem é
+    // por session_id: só olha esta ocorrência do treino, sem janela de dia.
+    let existing
+    try {
+      const { data, error } = await sb.from('workout_executions')
+        .select('exercise_id')
+        .eq('session_id', sessionId)
+        .in('exercise_id', pendingIds)
+      if (error) throw error
+      existing = data || []
+    } catch (err) {
+      console.error('[saveWorkoutExecutions] erro ao checar execuções já existentes:', err?.message || err)
+      toast('Não foi possível conferir os dados do seu treino. Verifique sua conexão e tente novamente.', 'error', {
+        autoCloseMs: 30000,
+        actionLabel: 'Tentar novamente',
+        onAction: _retryExecutionsSave
+      })
+      return false
     }
-    attempt()
-  })
+    const alreadyRecorded = new Set(existing.map(r => r.exercise_id))
+
+    // Mesmo session_id e um executed_at do cliente (como nas séries salvas em saveExecSet),
+    // pra o "Não executado" agrupar com a sessão no histórico em vez de virar outro card.
+    const records = pendingIds
+      .filter(id => !alreadyRecorded.has(id))
+      .map(id => ({
+        workout_id:            workoutId,
+        exercise_id:           id,
+        student_id:            studentId,
+        set_number:            1,
+        session_id:            sessionId,
+        is_manual:             false,
+        executed_at:           executedAt,
+        weight_executed:       null,
+        reps_executed:         null,
+        duration_executed_min: null,
+        distance_executed_km:  null,
+        speed_executed_kmh:    null,
+        ...(dayNames[id] ? { exercise_name_executed: dayNames[id] } : {}),
+        ...(dayPlans[id] || {})
+      }))
+
+    // ignoreDuplicates (ON CONFLICT DO NOTHING): se a série 1 já existir — real, ou o
+    // placeholder de uma tentativa cuja resposta se perdeu — não sobrescreve nem duplica.
+    if (records.length) return insertWorkoutExecutions(records, { onConflict: 'session_id,exercise_id,set_number', onRetry: _retryExecutionsSave })
+    return true
+  }
+  const p = attempt()
+  p.then(ok => { p.result = ok })
+  return p
 }
 
-// Só resolve quando o insert tiver sucesso; em falha real (inclusive erro de rede,
-// que rejeita a Promise em vez de resolver com {error}) mostra toast com "Tentar novamente"
-// e tenta de novo somente quando o usuário clicar.
+// "Tentar novamente" dos erros dos "Não executado": com o comparativo aberto é o mesmo que
+// tocar "Fechar" (tenta e segue); antes dele (avaliação aberta) só refaz a gravação.
+function _retryExecutionsSave() {
+  if (!currentWorkoutData) return   // sessão já encerrada
+  if (document.getElementById('comparison-modal')?.style.display === 'flex') return finishAndCloseComparison()
+  if (_pendingExecutionsSave?.result === false) _pendingExecutionsSave = saveWorkoutExecutions(currentWorkoutData.id)
+}
+
+// Uma tentativa: true se gravou. Em falha real (inclusive erro de rede, que rejeita a
+// Promise em vez de resolver com {error}) mostra o erro; "Tentar novamente" chama onRetry,
+// a mesma ação do botão da tela ("Fechar" do comparativo / "Registrar treino").
 // Com onConflict vira upsert ignoreDuplicates (placeholders da sessão guiada); sem ele
 // segue insert puro (registro retroativo, que não tem session_id).
-function insertWorkoutExecutions(records, { onConflict } = {}) {
-  return new Promise(resolve => {
-    const attempt = async () => {
-      try {
-        const { error } = onConflict
-          ? await sb.from('workout_executions').upsert(records, { onConflict, ignoreDuplicates: true })
-          : await sb.from('workout_executions').insert(records)
-        if (error) throw error
-        resolve()
-      } catch (err) {
-        console.error('[saveWorkoutExecutions] erro:', err?.message || err)
-        toast('Não foi possível salvar os dados do seu treino. Verifique sua conexão e tente novamente.', 'error', {
-          autoCloseMs: 30000,   // sem outro caminho: "Fechar" do comparativo / "Registrar treino" esperam esta Promise
-          actionLabel: 'Tentar novamente',
-          onAction: attempt
-        })
-      }
-    }
-    attempt()
-  })
+async function insertWorkoutExecutions(records, { onConflict, onRetry } = {}) {
+  try {
+    const { error } = onConflict
+      ? await sb.from('workout_executions').upsert(records, { onConflict, ignoreDuplicates: true })
+      : await sb.from('workout_executions').insert(records)
+    if (error) throw error
+    return true
+  } catch (err) {
+    console.error('[saveWorkoutExecutions] erro:', err?.message || err)
+    toast('Não foi possível salvar os dados do seu treino. Verifique sua conexão e tente novamente.', 'error',
+      onRetry ? { autoCloseMs: 30000, actionLabel: 'Tentar novamente', onAction: onRetry } : {})
+    return false
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -22645,6 +22667,8 @@ function renderManualExecutionExercises() {
 }
 
 async function confirmManualExecution() {
+  // Também é o "Tentar novamente" do aviso de erro: nada com envio em curso ou modal fechado.
+  if (document.getElementById('manual-exec-save-btn')?.disabled || !_manualExecStudentId) return
   const workoutId = document.getElementById('manual-exec-workout-sel').value
   if (!workoutId) { toast('Selecione um treino.', 'error'); return }
   const dateVal = document.getElementById('manual-exec-date').value
@@ -22708,14 +22732,18 @@ async function confirmManualExecution() {
   const btn = document.getElementById('manual-exec-save-btn')
   btn.disabled = true
   btn.textContent = 'Salvando…'
+  let ok = false
   try {
-    await insertWorkoutExecutions(records)
-    toast('Treino registrado com sucesso!', 'success')
-    closeManualExecutionModal()
-    openStudentSheet(studentId, studentName)
+    ok = await insertWorkoutExecutions(records, { onRetry: confirmManualExecution })
   } finally {
     btn.disabled = false
     setBtnLabel(btn, 'Registrar treino', 'check')
+  }
+  // Em falha o erro já foi avisado e o modal segue aberto com "Registrar treino" ativo.
+  if (ok) {
+    toast('Treino registrado com sucesso!', 'success')
+    closeManualExecutionModal()
+    openStudentSheet(studentId, studentName)
   }
 }
 
