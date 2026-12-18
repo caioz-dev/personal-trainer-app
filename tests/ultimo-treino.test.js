@@ -131,6 +131,10 @@ t('card usa studentCardMetaHTML e fetchLastTrainedDays; rotulo antigo "Volume:" 
   assert.doesNotMatch(code, /Último treino: \$\{s\.last \?/)
   assert.doesNotMatch(code, /Volume: \$\{vol/)
 })
+t('contador do topo: "Com ficha" (conta alunos com ficha, nao com treino feito)', () => {
+  assert.match(html, /<div class="stat-label">Com ficha<\/div>/)
+  assert.doesNotMatch(html, /Com treinos registrados/)
+})
 t('RPC personal_last_trained_days com p_student_ids; fallback so em PGRST202', () => {
   const f = fn('fetchLastTrainedDays')
   assert.match(f, /sb\.rpc\('personal_last_trained_days', \{ p_student_ids: part \}\)/)
