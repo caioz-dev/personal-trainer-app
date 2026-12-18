@@ -1738,6 +1738,41 @@ $function$;
 revoke execute on function public.personal_birthdays() from public, anon;
 grant  execute on function public.personal_birthdays() to authenticated;
 
+-- ── 16. Ultimo treino real por aluno (2026-12-18, fix-ultimo-treino) ─────────
+-- Card "Ultimo treino" da tela de Alunos com a mesma regra do Relatorios: execucao
+-- com ao menos um valor (o "Nao executado", tudo nulo, nao conta), dia de SP ate
+-- hoje (compara o dia, nao o instante: o retroativo de hoje grava 12:00 de SP);
+-- retroativo (is_manual) conta igual. Mais de 500 ids: nenhuma linha.
+-- SECURITY INVOKER: valem as RLS de workout_executions e workouts (o join em
+-- workouts repete o workouts!inner() do app). search_path = '', dono postgres.
+-- Privilegio EXECUTE (proacl): postgres, authenticated, service_role (sem PUBLIC e anon).
+-- Aplicada em 2026-12-18 02:32 UTC, depois do ensaio com rollback (E1: 18/18 linhas,
+-- 0 divergencias da consulta direta; zzp ve so o proprio aluno).
+-- md5 de pg_get_functiondef: b80e44539cc11037bf6cc1a837bb5a4f.
+-- Sem trigger de data futura (decisao do dono): a trava fica so no app.
+CREATE OR REPLACE FUNCTION public.personal_last_trained_days(p_student_ids uuid[])
+ RETURNS TABLE(student_id uuid, last_day date)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+      select e.student_id,
+             max((e.executed_at at time zone 'America/Sao_Paulo')::date) as last_day
+      from public.workout_executions e
+      join public.workouts w on w.id = e.workout_id
+      where cardinality(p_student_ids) <= 500
+        and e.student_id = any (p_student_ids)
+        and (e.executed_at at time zone 'America/Sao_Paulo')::date
+            <= (now() at time zone 'America/Sao_Paulo')::date
+        and (e.weight_executed is not null or e.reps_executed is not null
+             or e.seconds_executed is not null or e.distance_executed_km is not null
+             or e.speed_executed_kmh is not null or e.duration_executed_min is not null)
+      group by e.student_id
+    $function$;
+
+revoke execute on function public.personal_last_trained_days(uuid[]) from public, anon;
+grant  execute on function public.personal_last_trained_days(uuid[]) to authenticated;
+
 -- ============================================================================
 -- FIM - REFERENCIA, NAO REAPLICAR
 -- ============================================================================
