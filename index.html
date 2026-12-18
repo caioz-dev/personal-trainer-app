@@ -5582,8 +5582,90 @@ function _chunks(arr, n = 100) {
   return out
 }
 
+// @@ultimo-treino-pure:begin
+// Regra única de "treinou" (card da tela de Alunos e Relatórios): linha de workout_executions
+// com ao menos um valor (o "Não executado", tudo nulo, não conta) e dia (fuso de SP) até hoje.
+// Registro retroativo (is_manual) conta igual. Compara o DIA, não o instante: o retroativo de
+// hoje grava 12:00 de SP e não pode sumir antes do meio-dia. A RPC personal_last_trained_days
+// usa a mesma regra no banco.
+function execTrainedDay(ex, todayStr = localDateStr()) {
+  if (!ex?.executed_at || !progressExecHasData(ex)) return null
+  const d = new Date(ex.executed_at)
+  if (isNaN(d.getTime())) return null
+  const day = localDateStr(d)
+  return day <= todayStr ? day : null
+}
+function lastTrainedDay(executions, todayStr = localDateStr()) {
+  let best = null
+  for (const ex of executions || []) {
+    const day = execTrainedDay(ex, todayStr)
+    if (day && (!best || day > best)) best = day
+  }
+  return best
+}
+// Dia 'YYYY-MM-DD' depois de hoje (fuso de SP).
+function isFutureDay(dateStr, todayStr = localDateStr()) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) && dateStr > todayStr
+}
+const WORKOUT_FUTURE_START_MSG = 'Data de início no futuro. Confirmar?'
+const MANUAL_EXEC_FUTURE_MSG   = 'A data do treino não pode ser no futuro.'
+// Linhas do card do aluno. lastDay: último dia treinado (null = nunca; undefined = não deu
+// para carregar). ficha: workout mais recente ({ date, total_volume|volume }) ou null.
+function studentCardMetaHTML(lastDay, ficha) {
+  const ult = lastDay === undefined ? 'indisponível' : lastDay ? fmtDate(lastDay) : '—'
+  const vol = ficha ? getWorkoutVolume(ficha) : null
+  return `Último treino: ${ult}<br>
+              Ficha desde: ${ficha?.date ? fmtDate(ficha.date) : '—'}<br>
+              Volume da ficha: ${vol !== null ? vol.toLocaleString('pt-BR') + ' kg' : '—'}`
+}
+// @@ultimo-treino-pure:end
+
+// Último dia treinado de cada aluno ({ id: 'YYYY-MM-DD' }; aluno sem treino fica de fora).
+// RPC personal_last_trained_days (security invoker: valem as RLS de workout_executions e
+// workouts). Sem a RPC no banco (PGRST202), uma consulta por aluno com o mesmo filtro.
+async function fetchLastTrainedDays(ids) {
+  const out = {}
+  for (const part of _chunks(ids)) {
+    const { data, error } = await sb.rpc('personal_last_trained_days', { p_student_ids: part })
+    if (error) {
+      if (error.code === 'PGRST202') return _fetchLastTrainedDaysOneByOne(ids)
+      throw error
+    }
+    for (const r of data || []) if (r?.student_id && r.last_day) out[r.student_id] = r.last_day
+  }
+  return out
+}
+
+async function _fetchLastTrainedDaysOneByOne(ids) {
+  const cols = ['weight_executed', 'reps_executed', 'distance_executed_km', 'speed_executed_kmh', 'duration_executed_min']
+  if (_bwColumnsReady) cols.push('seconds_executed')
+  const hasData = cols.map(c => `${c}.not.is.null`).join(',')
+  const todayStr = localDateStr()
+  const untilISO = `${todayStr}T23:59:59.999${APP_TZ_OFFSET}`
+  const out = {}
+  for (let i = 0; i < ids.length; i += 10) {
+    const part = ids.slice(i, i + 10)
+    const rows = await Promise.all(part.map(async id => {
+      const { data, error } = await sb.from('workout_executions')
+        .select('executed_at, workouts!inner()')
+        .eq('student_id', id)
+        .lte('executed_at', untilISO)
+        .or(hasData)
+        .order('executed_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (error) throw error
+      return [id, data]
+    }))
+    for (const [id, row] of rows) if (row?.executed_at) out[id] = localDateStr(new Date(row.executed_at))
+  }
+  return out
+}
+
 // B5: último treino de cada aluno numa consulta só (antes: uma por aluno, com os exercícios).
 // A tela de Alunos só usa a data e o volume; mesma ordem de antes (data, depois criação).
+// É a ficha mais recente ("Ficha desde" e "Volume da ficha" no card), não o último treino
+// feito: esse vem de fetchLastTrainedDays.
 async function fetchLastWorkoutsByStudent(ids) {
   const lastById = {}
   for (const part of _chunks(ids)) {
@@ -5670,7 +5752,14 @@ async function renderStudents() {
     }
 
     const lastById = students.length ? await fetchLastWorkoutsByStudent(students.map(s => s.id)) : {}
-    const withLast = students.map(s => ({ ...s, last: lastById[s.id] || null }))
+    // Último dia treinado (execução real). Falhou: o card diz "indisponível", nunca "—".
+    let trainedById = null
+    if (students.length) {
+      try { trainedById = await fetchLastTrainedDays(students.map(s => s.id)) }
+      catch (err) { console.warn('[renderStudents] último treino:', err?.message || err) }
+    }
+    const withLast = students.map(s => ({ ...s, last: lastById[s.id] || null,
+      lastDay: trainedById ? (trainedById[s.id] || null) : undefined }))
 
     const withData = withLast.filter(s => s.last).length
     // Abas e botões de arquivar só com a coluna archived_at no banco (migration de 2026-11-10).
@@ -5725,7 +5814,6 @@ async function renderStudents() {
       <div class="students-grid reveal-stagger" id="students-grid-active"${canArchive && _studentsTab === 'arquivados' ? ' style="display:none"' : ''}>
         ${!students.length ? `<div class="empty-state" style="grid-column:1/-1;padding:1.5rem"><p>Nenhum aluno ativo. Os arquivados estão na aba "Arquivados".</p></div>` : ''}
         ${withLast.map((s, i) => {
-          const vol      = s.last ? getWorkoutVolume(s.last) : null
           const dName    = displayName(s)
           rememberStudentName(s.id, dName)
           return `<div class="student-card stagger-item" data-student-id="${s.id}" style="--stagger-index:${i}"
@@ -5737,8 +5825,7 @@ async function renderStudents() {
             ${avatarEl(dName, s.avatar_url || null, 48, 'margin-bottom:.875rem')}
             <div class="student-name">${escHtml(dName)}</div>
             <div class="student-meta">
-              Último treino: ${s.last ? fmtDate(s.last.date) : '—'}<br>
-              Volume: ${vol !== null ? vol.toLocaleString('pt-BR') + ' kg' : '—'}
+              ${studentCardMetaHTML(s.lastDay, s.last)}
             </div>
           </div>`
         }).join('')}
@@ -10167,11 +10254,11 @@ const _repRound = v => Math.round(v * 10) / 10
 //   fim = último; menos de 2 dias com valor = "sem comparação", ou "novo" se o exercício só
 //   aparece no último dia treinado do período (e houve treino antes);
 // - volume = peso × reps da musculação (como no Progresso); aeróbico não entra.
-function buildStudentReport(executions, range) {
+function buildStudentReport(executions, range, todayStr = localDateStr()) {
   const rows = []
   for (const raw of executions || []) {
-    if (!raw?.executed_at || !progressExecHasData(raw)) continue
-    const day = localDateStr(new Date(raw.executed_at))
+    const day = execTrainedDay(raw, todayStr)   // regra única de "treinou" (@@ultimo-treino-pure)
+    if (!day) continue
     if (range && ((range.from && day < range.from) || (range.to && day > range.to))) continue
     const ex = progressExecWithDay(progressDayOnly(raw))
     rows.push({ ex, day, name: String(ex.workout_exercises?.exercise_name || '').trim() })
@@ -13939,6 +14026,12 @@ async function saveWorkout(e) {
   if (!date) {
     toast('Selecione a data de início.', 'error')
     btn.textContent = 'Salvar Treino'; btn.disabled = false
+    return
+  }
+  // Ficha que começa no futuro é permitida (programar a próxima), mas com confirmação.
+  if (isFutureDay(date) && !confirm(WORKOUT_FUTURE_START_MSG)) {
+    btn.textContent = editingWorkoutId ? 'Atualizar Treino' : 'Salvar Treino'; btn.disabled = false
+    document.getElementById('wf-date')?.focus()
     return
   }
 
@@ -22813,6 +22906,7 @@ function openManualExecutionModal(studentId, studentName) {
   _manualExecStudentName = studentName
 
   document.getElementById('manual-exec-date').value  = today()
+  document.getElementById('manual-exec-date').max    = today()   // retroativo: nunca no futuro
   document.getElementById('manual-exec-notes').value = ''
   document.getElementById('manual-exec-exercises').innerHTML =
     '<p style="font-size:.82rem;color:var(--text-muted)">Selecione um treino para preencher os exercícios.</p>'
@@ -22900,7 +22994,8 @@ function _restoreManualExecutionDraftIfAny(studentId) {
   sel.value = state.workoutId
   renderManualExecutionExercises()
 
-  document.getElementById('manual-exec-date').value  = state.date  || today()
+  // Rascunho com data futura (de antes da trava) volta para hoje.
+  document.getElementById('manual-exec-date').value  = state.date && !isFutureDay(state.date) ? state.date : today()
   document.getElementById('manual-exec-notes').value = state.notes || ''
 
   for (const exState of (state.exercises || [])) {
@@ -23001,6 +23096,7 @@ async function confirmManualExecution() {
   if (!workoutId) { toast('Selecione um treino.', 'error'); return }
   const dateVal = document.getElementById('manual-exec-date').value
   if (!dateVal) { toast('Selecione a data em que o treino foi realizado.', 'error'); return }
+  if (isFutureDay(dateVal)) { toast(MANUAL_EXEC_FUTURE_MSG, 'error'); document.getElementById('manual-exec-date')?.focus(); return }
   const notes = document.getElementById('manual-exec-notes').value.trim() || null
 
   const blocks = document.querySelectorAll('#manual-exec-exercises .manual-exec-ex')
